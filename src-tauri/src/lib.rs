@@ -11,16 +11,81 @@ use db::{SavedFusion, SavedRepo};
 use github::RepoSnapshot;
 use license::LicenseWarning;
 use secrets::KeyStatus;
+use serde::Serialize;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::Notify;
 use uuid::Uuid;
 
-#[tauri::command]
-async fn get_ai_config() -> Result<AiConfig, String> {
+const CANCELLED_MSG: &str = "Sentez iptal edildi.";
+static CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
+static STARTUP_ERROR: OnceLock<String> = OnceLock::new();
+
+fn cancel_notify() -> &'static Notify {
+    static N: OnceLock<Notify> = OnceLock::new();
+    N.get_or_init(Notify::new)
+}
+
+/// Uzun suren adimi "Iptal" dugmesiyle yarida kesilebilir yapar.
+async fn cancellable<T>(fut: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    let notified = cancel_notify().notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable(); // bayrak kontrolunden once kaydol: arada gelen iptal kaybolmaz
+    if CANCEL_FLAG.load(Ordering::SeqCst) {
+        return Err(CANCELLED_MSG.to_string());
+    }
+    tokio::select! {
+        r = fut => r,
+        _ = notified => Err(CANCELLED_MSG.to_string()),
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct FusionProgress {
+    stage: &'static str, // "github" | "ai" | "done"
+    current: usize,
+    total: usize,
+    label: String,
+}
+
+fn emit_progress(
+    app: &AppHandle,
+    stage: &'static str,
+    current: usize,
+    total: usize,
+    label: String,
+) {
+    let _ = app.emit(
+        "fusion-progress",
+        FusionProgress {
+            stage,
+            current,
+            total,
+            label,
+        },
+    );
+}
+
+fn load_ai_config() -> Result<AiConfig, String> {
     if let Some(raw) = db::get_setting("ai_config")? {
         if let Ok(cfg) = serde_json::from_str::<AiConfig>(&raw) {
             return Ok(cfg);
         }
     }
     Ok(AiConfig::default())
+}
+
+#[tauri::command]
+async fn get_ai_config() -> Result<AiConfig, String> {
+    load_ai_config()
+}
+
+#[tauri::command]
+fn startup_error() -> Option<String> {
+    STARTUP_ERROR.get().cloned()
 }
 
 #[tauri::command]
@@ -62,10 +127,18 @@ async fn test_ai_connection(config: AiConfig) -> Result<AiTestResult, String> {
 }
 
 #[tauri::command]
+fn cancel_fusion() {
+    CANCEL_FLAG.store(true, Ordering::SeqCst);
+    cancel_notify().notify_waiters();
+}
+
+#[tauri::command]
 async fn analyze_and_fuse(
+    app: AppHandle,
     urls: Vec<String>,
     collection: Option<String>,
 ) -> Result<FusionResult, String> {
+    CANCEL_FLAG.store(false, Ordering::SeqCst);
     let cleaned: Vec<String> = urls
         .into_iter()
         .map(|u| u.trim().to_string())
@@ -75,9 +148,11 @@ async fn analyze_and_fuse(
         return Err("En az bir GitHub repo URL'si girin.".to_string());
     }
 
+    let total = cleaned.len();
     let mut snapshots = Vec::new();
-    for url in &cleaned {
-        let snap = github::fetch_repo_snapshot(url).await?;
+    for (i, url) in cleaned.iter().enumerate() {
+        emit_progress(&app, "github", i + 1, total, url.clone());
+        let snap = cancellable(github::fetch_repo_snapshot(url)).await?;
         let saved = SavedRepo {
             id: Uuid::new_v4().to_string(),
             full_name: snap.full_name.clone(),
@@ -90,12 +165,15 @@ async fn analyze_and_fuse(
             summary_json: serde_json::to_string(&snap).unwrap_or_else(|_| "{}".into()),
             updated_at: Utc::now().to_rfc3339(),
         };
-        let _ = db::upsert_repo(&saved);
+        if let Err(e) = db::upsert_repo(&saved) {
+            eprintln!("repo kaydedilemedi: {e}");
+        }
         snapshots.push(snap);
     }
 
-    let cfg = get_ai_config().await?;
-    let result = ai::run_fusion(&cfg, snapshots).await?;
+    let cfg = load_ai_config()?;
+    emit_progress(&app, "ai", total, total, cfg.model_id.clone());
+    let result = cancellable(ai::run_fusion(&cfg, snapshots)).await?;
 
     let fusion_id = Uuid::new_v4().to_string();
     let title = result
@@ -103,6 +181,7 @@ async fn analyze_and_fuse(
         .first()
         .map(|i| i.name.clone())
         .unwrap_or_else(|| "RepoFusion Analizi".to_string());
+    emit_progress(&app, "done", total, total, title.clone());
     let saved_fusion = SavedFusion {
         id: fusion_id,
         title,
@@ -111,7 +190,9 @@ async fn analyze_and_fuse(
         prd_markdown: String::new(),
         created_at: Utc::now().to_rfc3339(),
     };
-    let _ = db::save_fusion(&saved_fusion);
+    if let Err(e) = db::save_fusion(&saved_fusion) {
+        eprintln!("fuzyon kaydedilemedi: {e}");
+    }
 
     Ok(result)
 }
@@ -122,7 +203,7 @@ async fn generate_prd(
     repos: Vec<RepoSnapshot>,
     license_warnings: Vec<LicenseWarning>,
 ) -> Result<String, String> {
-    let cfg = get_ai_config().await?;
+    let cfg = load_ai_config()?;
     let (md, _cost) = ai::generate_prd_markdown(&cfg, &idea, &repos, &license_warnings).await?;
 
     let saved_fusion = SavedFusion {
@@ -133,9 +214,122 @@ async fn generate_prd(
         prd_markdown: md.clone(),
         created_at: Utc::now().to_rfc3339(),
     };
-    let _ = db::save_fusion(&saved_fusion);
+    if let Err(e) = db::save_fusion(&saved_fusion) {
+        eprintln!("PRD kaydedilemedi: {e}");
+    }
 
     Ok(md)
+}
+
+fn slugify(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.to_lowercase().chars() {
+        let mapped = match c {
+            'ç' => 'c',
+            'ğ' => 'g',
+            'ı' | 'i' => 'i',
+            'ö' => 'o',
+            'ş' => 's',
+            'ü' => 'u',
+            c if c.is_ascii_alphanumeric() => c,
+            _ => '-',
+        };
+        if mapped != '-' || !out.ends_with('-') {
+            out.push(mapped);
+        }
+    }
+    let s = out.trim_matches('-').chars().take(60).collect::<String>();
+    if s.is_empty() {
+        "prd".to_string()
+    } else {
+        s
+    }
+}
+
+fn unique_path(dir: &Path, stem: &str) -> PathBuf {
+    let mut p = dir.join(format!("{stem}.md"));
+    let mut n = 2;
+    while p.exists() {
+        p = dir.join(format!("{stem}-{n}.md"));
+        n += 1;
+    }
+    p
+}
+
+/// PRD'yi portable `exports/` klasorune yazar ve tam yolu dondurur.
+#[tauri::command]
+fn export_prd(title: String, markdown: String) -> Result<String, String> {
+    if markdown.trim().is_empty() {
+        return Err("Dışa aktarılacak PRD yok.".to_string());
+    }
+    let path = unique_path(&paths::exports_dir(), &slugify(&title));
+    std::fs::write(&path, markdown).map_err(|e| format!("PRD dosyası yazılamadı: {e}"))?;
+    Ok(path.display().to_string())
+}
+
+const ALLOWED_HOSTS: &[&str] = &["github.com", "www.github.com", "x.com", "openrouter.ai"];
+
+enum OpenTarget {
+    Url(String),
+    Reveal(PathBuf),
+}
+
+/// Yalnizca bilinen https adreslerine ve `exports/` icindeki dosyalara izin verir.
+fn resolve_open_target(target: &str) -> Result<OpenTarget, String> {
+    if let Ok(u) = url::Url::parse(target) {
+        if u.scheme() == "https" {
+            let host = u.host_str().unwrap_or("");
+            return if ALLOWED_HOSTS.contains(&host) {
+                Ok(OpenTarget::Url(u.to_string()))
+            } else {
+                Err(format!("Bu adres açılmasına izin verilmiyor: {host}"))
+            };
+        }
+    }
+    let exports = paths::exports_dir()
+        .canonicalize()
+        .map_err(|e| format!("exports klasörü bulunamadı: {e}"))?;
+    let p = Path::new(target)
+        .canonicalize()
+        .map_err(|_| "Dosya bulunamadı.".to_string())?;
+    if !p.starts_with(&exports) {
+        return Err("Yalnızca exports klasöründeki dosyalar açılabilir.".to_string());
+    }
+    // \\?\ onekini explorer anlamaz
+    let plain = p.display().to_string();
+    Ok(OpenTarget::Reveal(PathBuf::from(
+        plain.strip_prefix(r"\\?\").unwrap_or(&plain),
+    )))
+}
+
+#[tauri::command]
+fn open_external(target: String) -> Result<(), String> {
+    use std::process::Command;
+    let resolved = resolve_open_target(&target)?;
+    #[cfg(windows)]
+    let res = {
+        use std::os::windows::process::CommandExt;
+        match &resolved {
+            OpenTarget::Url(u) => Command::new("explorer").arg(u).spawn(),
+            // Windows yollari cift tirnak iceremez; raw_arg guvenli.
+            OpenTarget::Reveal(p) => Command::new("explorer")
+                .raw_arg(format!("/select,\"{}\"", p.display()))
+                .spawn(),
+        }
+    };
+    #[cfg(target_os = "macos")]
+    let res = match &resolved {
+        OpenTarget::Url(u) => Command::new("open").arg(u).spawn(),
+        OpenTarget::Reveal(p) => Command::new("open").arg("-R").arg(p).spawn(),
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let res = match &resolved {
+        OpenTarget::Url(u) => Command::new("xdg-open").arg(u).spawn(),
+        OpenTarget::Reveal(p) => Command::new("xdg-open")
+            .arg(p.parent().unwrap_or(p))
+            .spawn(),
+    };
+    res.map(|_| ()).map_err(|e| format!("Açılamadı: {e}"))
 }
 
 #[tauri::command]
@@ -160,11 +354,17 @@ async fn delete_saved_fusion(id: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let _ = db::init_db();
+    if let Err(e) = db::init_db() {
+        eprintln!("{e}");
+        let _ = STARTUP_ERROR.set(format!(
+            "{e}. Uygulama klasörü yazılabilir olmalı (ör. Masaüstü veya Belgeler altında çalıştırın)."
+        ));
+    }
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_ai_config,
+            startup_error,
             save_ai_config,
             get_key_status,
             set_api_key,
@@ -172,12 +372,61 @@ pub fn run() {
             fetch_ai_models,
             test_ai_connection,
             analyze_and_fuse,
+            cancel_fusion,
             generate_prd,
+            export_prd,
+            open_external,
             list_saved_repos,
             delete_saved_repo,
             list_saved_fusions,
             delete_saved_fusion,
         ])
         .run(tauri::generate_context!())
-        .expect("RepoFusion baslatilirken hata olustu");
+        .expect("RepoFusion başlatılırken hata oluştu");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_slugify() {
+        assert_eq!(
+            slugify("PRD: Yerel Asistan Stüdyosu Çığ!"),
+            "prd-yerel-asistan-studyosu-cig"
+        );
+        assert_eq!(slugify("***"), "prd");
+    }
+
+    #[test]
+    fn test_resolve_open_target() {
+        assert!(matches!(
+            resolve_open_target("https://x.com/umutc6230"),
+            Ok(OpenTarget::Url(_))
+        ));
+        assert!(resolve_open_target("https://evil.example.com").is_err());
+        assert!(resolve_open_target("http://github.com").is_err());
+        assert!(resolve_open_target("C:\\Windows\\System32\\calc.exe").is_err());
+    }
+
+    #[tokio::test]
+    async fn test_cancellable() {
+        CANCEL_FLAG.store(false, Ordering::SeqCst);
+        assert_eq!(cancellable(async { Ok::<_, String>(1) }).await, Ok(1));
+        let slow = cancellable(async {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            Ok::<_, String>(2)
+        });
+        let canceller = async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            cancel_fusion();
+        };
+        let (r, _) = tokio::join!(slow, canceller);
+        assert_eq!(r, Err(CANCELLED_MSG.to_string()));
+        assert_eq!(
+            cancellable(async { Ok::<_, String>(3) }).await,
+            Err(CANCELLED_MSG.to_string())
+        );
+        CANCEL_FLAG.store(false, Ordering::SeqCst);
+    }
 }

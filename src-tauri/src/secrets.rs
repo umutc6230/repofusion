@@ -13,6 +13,9 @@ pub struct KeyStatus {
     pub has_key: bool,
     pub masked: Option<String>,
     pub source: String, // "stored" | "env" | "none"
+    /// Kayitli anahtar isletim sistemi korumasiyla mi sifreli (Windows DPAPI). macOS/Linux'ta
+    /// portable dosya yalnizca 0600 izinli ve base64'tur; arayuz bunu acikca uyarir.
+    pub encrypted: bool,
 }
 
 pub fn mask_secret(secret: &str) -> String {
@@ -61,7 +64,7 @@ fn encrypt_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
         )
     };
     if ok == 0 {
-        return Err("DPAPI sifreleme basarisiz oldu".to_string());
+        return Err("DPAPI şifreleme başarısız oldu".to_string());
     }
     let result = unsafe {
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
@@ -100,7 +103,7 @@ fn decrypt_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     };
     if ok == 0 {
         return Err(
-            "Anahtar bu bilgisayara bagli oldugu icin cozulemedi; lutfen tekrar girin.".to_string(),
+            "Anahtar bu bilgisayara bağlı olduğu için çözülemedi; lütfen tekrar girin.".to_string(),
         );
     }
     let result = unsafe {
@@ -114,7 +117,8 @@ fn decrypt_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
 
 #[cfg(not(windows))]
 fn encrypt_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
-    // Portable fallback on non-Windows: base64 obfuscated + 0600 file permissions
+    // shortcut: macOS/Linux'ta sifreleme yok, yalnizca base64 + 0600 izin. Arayuz uyarir ve
+    // ortam degiskeni onerir; gercek koruma icin OS anahtar zinciri (keyring) eklenmeli.
     use base64::Engine;
     Ok(base64::engine::general_purpose::STANDARD
         .encode(plain)
@@ -124,10 +128,23 @@ fn encrypt_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(not(windows))]
 fn decrypt_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     use base64::Engine;
-    let s = std::str::from_utf8(cipher).map_err(|_| "Anahtar dosyasi okunamadi".to_string())?;
+    let s = std::str::from_utf8(cipher).map_err(|_| "Anahtar dosyası okunamadı".to_string())?;
     base64::engine::general_purpose::STANDARD
         .decode(s.trim())
-        .map_err(|_| "Anahtar dosyasi cozulemedi".to_string())
+        .map_err(|_| "Anahtar dosyası çözülemedi".to_string())
+}
+
+/// Okunamayan anahtar dosyasini (baska PC'ye tasinmis DPAPI verisi gibi) yeni kayit ustune
+/// yazmadan once yedekler; boylece veri sessizce kaybolmaz.
+fn load_store_for_write() -> SecretStore {
+    match load_store() {
+        Ok(s) => s,
+        Err(_) => {
+            let path = secrets_path();
+            let _ = fs::rename(&path, path.with_extension("bin.unreadable.bak"));
+            SecretStore::default()
+        }
+    }
 }
 
 fn load_store() -> Result<SecretStore, String> {
@@ -135,7 +152,7 @@ fn load_store() -> Result<SecretStore, String> {
     if !path.exists() {
         return Ok(SecretStore::default());
     }
-    let raw = fs::read(&path).map_err(|e| format!("Anahtar dosyasi okunamadi: {}", e))?;
+    let raw = fs::read(&path).map_err(|e| format!("Anahtar dosyası okunamadı: {}", e))?;
     if raw.is_empty() {
         return Ok(SecretStore::default());
     }
@@ -145,7 +162,7 @@ fn load_store() -> Result<SecretStore, String> {
 
 fn save_store(store: &SecretStore) -> Result<(), String> {
     let path = secrets_path();
-    let plain = serde_json::to_vec(store).map_err(|e| format!("Serilestirme hatasi: {}", e))?;
+    let plain = serde_json::to_vec(store).map_err(|e| format!("Serileştirme hatası: {}", e))?;
     let cipher = encrypt_bytes(&plain)?;
     let tmp = path.with_extension("bin.tmp");
     fs::write(&tmp, &cipher).map_err(|e| format!("Anahtar yazilamadi: {}", e))?;
@@ -161,15 +178,15 @@ fn save_store(store: &SecretStore) -> Result<(), String> {
 pub fn set_secret(key_name: &str, value: &str) -> Result<(), String> {
     let cleaned = value.trim().to_string();
     if cleaned.is_empty() {
-        return Err("Anahtar bos olamaz".to_string());
+        return Err("Anahtar boş olamaz".to_string());
     }
-    let mut store = load_store().unwrap_or_default();
+    let mut store = load_store_for_write();
     store.keys.insert(key_name.to_string(), cleaned);
     save_store(&store)
 }
 
 pub fn delete_secret(key_name: &str) -> Result<(), String> {
-    let mut store = load_store().unwrap_or_default();
+    let mut store = load_store_for_write();
     store.keys.remove(key_name);
     save_store(&store)
 }
@@ -211,11 +228,13 @@ pub fn get_key_status(key_name: &str) -> KeyStatus {
             has_key: true,
             masked: Some(mask_secret(&val)),
             source,
+            encrypted: cfg!(windows),
         },
         None => KeyStatus {
             has_key: false,
             masked: None,
             source: "none".to_string(),
+            encrypted: cfg!(windows),
         },
     }
 }

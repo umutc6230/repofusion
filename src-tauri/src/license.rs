@@ -10,9 +10,9 @@ pub struct LicenseWarning {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum LicenseCategory {
-    Permissive,      // MIT, Apache-2.0, BSD, ISC, Unlicense, 0BSD, CC0
-    WeakCopyleft,    // LGPL, MPL-2.0, EPL
-    StrongCopyleft,  // GPL-2.0, GPL-3.0
+    Permissive, // MIT, Apache-2.0, BSD, ISC, Unlicense, 0BSD, CC0, public domain (SQLite blessing)
+    WeakCopyleft, // LGPL, MPL-2.0, EPL
+    StrongCopyleft, // GPL-2.0, GPL-3.0
     NetworkCopyleft, // AGPL-3.0
     MissingOrUnknown,
 }
@@ -38,6 +38,11 @@ fn classify(spdx: &str) -> LicenseCategory {
         || s.contains("UNLICENSE")
         || s.contains("CC0")
         || s.contains("ZLIB")
+        || s.contains("BLESSING")
+        || s.contains("PUBLIC-DOMAIN")
+        || s.contains("WTFPL")
+        || s == "PSF-2.0"
+        || s == "BSL-1.0"
     {
         return LicenseCategory::Permissive;
     }
@@ -73,8 +78,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !agpl.is_empty() {
         warnings.push(LicenseWarning {
             severity: "high".to_string(),
-            title: "AGPL (Ag Copyleft) Uyarisi".to_string(),
-            detail: "AGPL lisansli kodu SaaS veya ag uzerinden sunarsaniz tum birlesik urunun kaynak kodunu acmaniz gerekir. Kapali kaynak ticari urun icin dogrudan kod birlestirme onerilmez; sadece ilham/temiz oda (clean-room) tasarim yapin.".to_string(),
+            title: "AGPL (Ağ Copyleft) Uyarısı".to_string(),
+            detail: "AGPL lisanslı kodu SaaS veya ağ üzerinden sunarsanız tüm birleşik ürünün kaynak kodunu açmanız gerekir. Kapalı kaynak ticari ürün için doğrudan kod birleştirme önerilmez; yalnızca ilham/temiz oda (clean-room) tasarım yapın.".to_string(),
             repos: agpl,
         });
     }
@@ -84,8 +89,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
         combined.extend(apache2.clone());
         warnings.push(LicenseWarning {
             severity: "high".to_string(),
-            title: "GPL-2.0 ve Apache-2.0 Uyumsuzlugu".to_string(),
-            detail: "GPL-2.0-only ile Apache-2.0 dogrudan ayni ikili icinde birlestirilemez. Ya ayri servis/surec olarak ayirin ya da alternatif kutuphane secin.".to_string(),
+            title: "GPL-2.0 ve Apache-2.0 Uyumsuzluğu".to_string(),
+            detail: "GPL-2.0-only ile Apache-2.0 doğrudan aynı ikili içinde birleştirilemez. Ya ayrı servis/süreç olarak ayırın ya da alternatif kütüphane seçin.".to_string(),
             repos: combined,
         });
     }
@@ -93,8 +98,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !gpl.is_empty() {
         warnings.push(LicenseWarning {
             severity: "medium".to_string(),
-            title: "Guclu Copyleft (GPL) Uyarisi".to_string(),
-            detail: "GPL lisansli bilesenleri dogrudan koda dahil ederseniz yeni urun de GPL ile dagitilmak zorundadir. Ticari/kapali kaynak dusunuyorsaniz bu ozelligi sifirdan yazin.".to_string(),
+            title: "Güçlü Copyleft (GPL) Uyarısı".to_string(),
+            detail: "GPL lisanslı bileşenleri doğrudan koda dahil ederseniz yeni ürün de GPL ile dağıtılmak zorundadır. Ticari/kapalı kaynak düşünüyorsanız bu özelliği sıfırdan yazın.".to_string(),
             repos: gpl,
         });
     }
@@ -102,8 +107,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !weak.is_empty() {
         warnings.push(LicenseWarning {
             severity: "info".to_string(),
-            title: "Zayif Copyleft (LGPL/MPL) Notu".to_string(),
-            detail: "Bu kutuphanelerde yapilan degisiklikler acik kalmalidir; ancak dinamik baglama veya ayri dosya sinirinda ana urun farkli lisans kullanabilir.".to_string(),
+            title: "Zayıf Copyleft (LGPL/MPL) Notu".to_string(),
+            detail: "Bu kütüphanelerde yapılan değişiklikler açık kalmalıdır; ancak dinamik bağlama veya ayrı dosya sınırında ana ürün farklı lisans kullanabilir.".to_string(),
             repos: weak,
         });
     }
@@ -111,8 +116,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !missing.is_empty() {
         warnings.push(LicenseWarning {
             severity: "medium".to_string(),
-            title: "Lisans Bulunamadi / Belirsiz".to_string(),
-            detail: "Lisansi olmayan repolar varsayilan olarak tum haklari sakli (All Rights Reserved) kabul edilir. Kodu kopyalamayin, yalnizca mimari fikir icin inceleyin.".to_string(),
+            title: "Lisans Bulunamadı / Belirsiz".to_string(),
+            detail: "Lisansı olmayan veya tanınmayan repolar varsayılan olarak tüm hakları saklı (All Rights Reserved) kabul edilir. Lisans dosyasını elle kontrol edin; doğrulanana kadar kodu kopyalamayın, yalnızca mimari fikir için inceleyin.".to_string(),
             repos: missing,
         });
     }
@@ -121,7 +126,7 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
         warnings.push(LicenseWarning {
             severity: "info".to_string(),
             title: "Lisanslar Uyumlu (Permissive)".to_string(),
-            detail: "Secilen repolar MIT/Apache/BSD gibi izin verici lisanslara sahip. Telif bildirimlerini (NOTICE/LICENSE) koruyarak ticari veya acik kaynak urun gelistirebilirsiniz.".to_string(),
+            detail: "Seçilen repolar MIT/Apache/BSD gibi izin verici lisanslara sahip. Telif bildirimlerini (NOTICE/LICENSE) koruyarak ticari veya açık kaynak ürün geliştirebilirsiniz.".to_string(),
             repos: repo_licenses.iter().map(|(r, l)| format!("{} ({})", r, l)).collect(),
         });
     }
@@ -149,7 +154,9 @@ mod tests {
             ("a/b".into(), "MIT".into()),
             ("c/d".into(), "AGPL-3.0".into()),
         ]);
-        assert!(res.iter().any(|w| w.severity == "high" && w.title.contains("AGPL")));
+        assert!(res
+            .iter()
+            .any(|w| w.severity == "high" && w.title.contains("AGPL")));
     }
 
     #[test]
@@ -158,6 +165,18 @@ mod tests {
             ("a/b".into(), "GPL-2.0".into()),
             ("c/d".into(), "Apache-2.0".into()),
         ]);
-        assert!(res.iter().any(|w| w.severity == "high" && w.title.contains("Uyumsuzlugu")));
+        assert!(res
+            .iter()
+            .any(|w| w.severity == "high" && w.title.contains("Uyumsuzluğu")));
+    }
+
+    #[test]
+    fn test_public_domain_and_unknown() {
+        let res = analyze_licenses(&[("sqlite/sqlite".into(), "blessing".into())]);
+        assert_eq!(res[0].severity, "info");
+        let res = analyze_licenses(&[("a/b".into(), "NOASSERTION".into())]);
+        assert_eq!(res[0].severity, "medium");
+        let res = analyze_licenses(&[("a/b".into(), "LGPL-3.0".into())]);
+        assert!(res.iter().any(|w| w.title.contains("Zayıf")));
     }
 }

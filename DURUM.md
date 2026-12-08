@@ -32,10 +32,20 @@ evidence_path dogrulanmiyor; gecmis fuzyon tekrar acilamiyor; macOS/Linux'ta ana
 kablolar dugumlerle hizasiz, 960px'te sag sutun tasiyor; "Lisans: Uyumlu" rozeti medium uyarida da yesil;
 sicaklik 0 girilince 0.4 oluyor; Hakkinda linkleri Tauri'de acilmiyor olabilir (opener plugin yok).
 
-## Siradaki Adim
-1. [ ] Ilk commit (git init var, commit yok) + private repo
-2. [ ] P1: varsayilan model, key_files secimi + evidence dogrulama, gecmisten fuzyon acma, lisans rozeti
-3. [ ] Canli 3 repo ile uctan uca deneme
+## Siradaki Adim (2026-12-08 "tumunu duzelt + yeni ozellikler" plani)
+- [x] Ilk commit (main, a74d305). Remote/private repo henuz yok.
+- [ ] B1 ai.rs: varsayilan model `openrouter/free`, max_tokens 8192, bos yanit hatasi, idea id tekillestirme,
+      matris hizalama, evidence `verified` alani, prompt-injection notu, parse fonksiyonu ayri + test
+- [ ] B2 github.rs: akilli key_files secimi (gurultu filtre + oncelik), README temizleme, shorthand dogrulama, 403/429 ayrimi
+- [ ] B3 lib.rs: ilerleme event'i (`fusion-progress`) + iptal (`cancel_fusion`), `open_external`, `export_prd`, init_db hatasi
+- [ ] B4 license.rs blessing/public domain; secrets.rs bozuk dosyayi .bak'a al + `encrypted` bayragi (mac/linux base64 uyarisi)
+- [ ] B5 CSP, thiserror kaldir, clippy temiz, db user_version, REPOFUSION_DATA_DIR override + db testi
+- [ ] F1 Turkce karakterler, kablolar DOM'dan, 960px responsive, lisans rozeti 3 durum, maliyet rozeti
+- [ ] F2 gecmisten tuvale yukle, PRD markdown render + dosyaya aktar, ilerleme/iptal UI, silme onayi, toast
+- [ ] F3 AI ayarlari: sicaklik 0 bug, saglayici degisince model, "listede yok"/"structured yok" uyarisi, Test kaydetmesin
+- [ ] V gorsel kontrol (1280 + 960), canli deneme (ucretsiz model), portable build + teslim + acilis
+- [ ] D README (rozet + ekran goruntusu), DURUM, commit
+Bilincli atlanan: OpenRouter data_collection=deny (girdi public repo; ucretsiz modelleri kirar), mac/linux keyring (dis paket + test edilemez).
 
 ## Dokunulmayacak Kararlar
 - Saf Rust backend (Python sidecar yok - hafif ve cross-platform).

@@ -5,6 +5,7 @@ src-tauri/target/
 
 # Portable runtime data
 data/
+exports/
 *.db
 *.db-journal
 *.db-wal
