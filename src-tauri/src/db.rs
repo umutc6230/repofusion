@@ -1,0 +1,216 @@
+use crate::paths::db_path;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedRepo {
+    pub id: String,
+    pub full_name: String,
+    pub url: String,
+    pub description: String,
+    pub language: String,
+    pub stars: i64,
+    pub license: String,
+    pub collection: String,
+    pub summary_json: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedFusion {
+    pub id: String,
+    pub title: String,
+    pub repo_names: Vec<String>,
+    pub result_json: String,
+    pub prd_markdown: String,
+    pub created_at: String,
+}
+
+pub fn init_db() -> Result<(), String> {
+    let conn = open_conn()?;
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS repos (
+            id TEXT PRIMARY KEY,
+            full_name TEXT NOT NULL UNIQUE,
+            url TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            language TEXT NOT NULL DEFAULT '',
+            stars INTEGER NOT NULL DEFAULT 0,
+            license TEXT NOT NULL DEFAULT 'UNKNOWN',
+            collection TEXT NOT NULL DEFAULT 'Genel',
+            summary_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS fusions (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            repo_names_json TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            prd_markdown TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        ",
+    )
+    .map_err(|e| format!("Veritabani tablo olusturma hatasi: {}", e))?;
+    Ok(())
+}
+
+fn open_conn() -> Result<Connection, String> {
+    Connection::open(db_path()).map_err(|e| format!("Veritabani acilamadi: {}", e))
+}
+
+pub fn upsert_repo(repo: &SavedRepo) -> Result<(), String> {
+    let conn = open_conn()?;
+    conn.execute(
+        "INSERT INTO repos (id, full_name, url, description, language, stars, license, collection, summary_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(full_name) DO UPDATE SET
+           url=excluded.url,
+           description=excluded.description,
+           language=excluded.language,
+           stars=excluded.stars,
+           license=excluded.license,
+           collection=excluded.collection,
+           summary_json=excluded.summary_json,
+           updated_at=excluded.updated_at",
+        params![
+            repo.id,
+            repo.full_name,
+            repo.url,
+            repo.description,
+            repo.language,
+            repo.stars,
+            repo.license,
+            repo.collection,
+            repo.summary_json,
+            repo.updated_at
+        ],
+    )
+    .map_err(|e| format!("Repo kaydedilemedi: {}", e))?;
+    Ok(())
+}
+
+pub fn list_repos() -> Result<Vec<SavedRepo>, String> {
+    let conn = open_conn()?;
+    let mut stmt = conn
+        .prepare("SELECT id, full_name, url, description, language, stars, license, collection, summary_json, updated_at FROM repos ORDER BY updated_at DESC")
+        .map_err(|e| format!("Sorgu hatasi: {}", e))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(SavedRepo {
+                id: row.get(0)?,
+                full_name: row.get(1)?,
+                url: row.get(2)?,
+                description: row.get(3)?,
+                language: row.get(4)?,
+                stars: row.get(5)?,
+                license: row.get(6)?,
+                collection: row.get(7)?,
+                summary_json: row.get(8)?,
+                updated_at: row.get(9)?,
+            })
+        })
+        .map_err(|e| format!("Repo listeleme hatasi: {}", e))?;
+
+    let mut out = Vec::new();
+    for r in rows {
+        if let Ok(item) = r {
+            out.push(item);
+        }
+    }
+    Ok(out)
+}
+
+pub fn delete_repo(full_name: &str) -> Result<(), String> {
+    let conn = open_conn()?;
+    conn.execute("DELETE FROM repos WHERE full_name = ?1", params![full_name])
+        .map_err(|e| format!("Repo silinemedi: {}", e))?;
+    Ok(())
+}
+
+pub fn save_fusion(fusion: &SavedFusion) -> Result<(), String> {
+    let conn = open_conn()?;
+    let repo_names_json = serde_json::to_string(&fusion.repo_names).unwrap_or_else(|_| "[]".into());
+    conn.execute(
+        "INSERT OR REPLACE INTO fusions (id, title, repo_names_json, result_json, prd_markdown, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            fusion.id,
+            fusion.title,
+            repo_names_json,
+            fusion.result_json,
+            fusion.prd_markdown,
+            fusion.created_at
+        ],
+    )
+    .map_err(|e| format!("Fuzyon kaydedilemedi: {}", e))?;
+    Ok(())
+}
+
+pub fn list_fusions() -> Result<Vec<SavedFusion>, String> {
+    let conn = open_conn()?;
+    let mut stmt = conn
+        .prepare("SELECT id, title, repo_names_json, result_json, prd_markdown, created_at FROM fusions ORDER BY created_at DESC")
+        .map_err(|e| format!("Sorgu hatasi: {}", e))?;
+    let rows = stmt
+        .query_map([], |row| {
+            let names_str: String = row.get(2)?;
+            let repo_names: Vec<String> = serde_json::from_str(&names_str).unwrap_or_default();
+            Ok(SavedFusion {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                repo_names,
+                result_json: row.get(3)?,
+                prd_markdown: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .map_err(|e| format!("Fuzyon listeleme hatasi: {}", e))?;
+
+    let mut out = Vec::new();
+    for r in rows {
+        if let Ok(item) = r {
+            out.push(item);
+        }
+    }
+    Ok(out)
+}
+
+pub fn delete_fusion(id: &str) -> Result<(), String> {
+    let conn = open_conn()?;
+    conn.execute("DELETE FROM fusions WHERE id = ?1", params![id])
+        .map_err(|e| format!("Fuzyon silinemedi: {}", e))?;
+    Ok(())
+}
+
+pub fn get_setting(key: &str) -> Result<Option<String>, String> {
+    let conn = open_conn()?;
+    let mut stmt = conn
+        .prepare("SELECT value FROM settings WHERE key = ?1")
+        .map_err(|e| format!("Ayar okuma hatasi: {}", e))?;
+    let mut rows = stmt
+        .query(params![key])
+        .map_err(|e| format!("Ayar sorgu hatasi: {}", e))?;
+    if let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        Ok(Some(row.get(0).map_err(|e| e.to_string())?))
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn set_setting(key: &str, value: &str) -> Result<(), String> {
+    let conn = open_conn()?;
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+        params![key, value],
+    )
+    .map_err(|e| format!("Ayar kaydedilemedi: {}", e))?;
+    Ok(())
+}
