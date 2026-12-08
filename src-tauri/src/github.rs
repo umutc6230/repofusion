@@ -271,7 +271,7 @@ pub fn clean_readme(text: &str) -> String {
 
 fn build_client() -> Result<reqwest::Client, String> {
     let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_static("RepoFusion/0.1.0"));
+    headers.insert(USER_AGENT, HeaderValue::from_static("RepoFusion/0.2.0"));
     headers.insert(
         ACCEPT,
         HeaderValue::from_static("application/vnd.github+json"),

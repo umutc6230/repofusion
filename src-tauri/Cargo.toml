@@ -1,6 +1,6 @@
 [package]
 name = "repofusion"
-version = "0.1.0"
+version = "0.2.0"
 description = "GitHub repolarindan yeni urun tasarlama araci"
 authors = ["Umut Celik"]
 edition = "2021"

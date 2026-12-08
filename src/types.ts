@@ -10,6 +10,7 @@ export interface KeyStatus {
   has_key: boolean;
   masked?: string | null;
   source: "stored" | "env" | "none" | string;
+  encrypted?: boolean;
 }
 
 export interface ModelInfo {
@@ -60,6 +61,7 @@ export interface EvidenceItem {
   feature: string;
   evidence_path: string;
   note: string;
+  verified?: boolean;
 }
 
 export interface RepoAnalysis {
@@ -123,4 +125,11 @@ export interface SavedFusion {
   result_json: string;
   prd_markdown: string;
   created_at: string;
+}
+
+export interface FusionProgress {
+  stage: "github" | "ai" | "done" | string;
+  current: number;
+  total: number;
+  label: string;
 }
