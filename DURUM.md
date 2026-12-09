@@ -2,7 +2,7 @@
 
 guncel: 2026-12-09
 son arac: Claude Code (Opus 5.5)
-dal: main (remote yok; GitHub private repo + push kullanici onayi bekliyor)
+dal: main -> origin https://github.com/umutc6230/repofusion (private)
 asama: v0.2.0 - inceleme duzeltmeleri + yeni ozellikler + TR/EN + acik/koyu tema; portable teslim edildi
 paketleme: portable (C:\Users\umuti\Desktop\Portable Programlar\RepoFusion\)
 
@@ -31,7 +31,7 @@ Hafif (~6 MB tek binary), cross-platform (Windows/macOS/Linux), OpenRouter + Oll
 - Portable exe kopyalandi, .bat ile acildi (PID 18788 acik birakildi), PrintWindow goruntusu 00-windows-app.png.
 
 ## Siradaki Adim
-- [ ] Kullanici onayiyla: GitHub private repo olustur + push + `gh repo edit` About/topics
+- [x] GitHub private repo olusturuldu + push (2026-12-09), About aciklamasi + 13 topic ayarli
 - [ ] (Ops.) X paylasimi sorusu (push sonrasi)
 Dogrulanmayan: macOS/Linux build, gercek Tauri penceresinde ilerleme event'i ve "Klasorde Goster" (explorer).
 Bilincli atlanan: OpenRouter data_collection=deny (girdi public repo; ucretsiz modelleri kirar), mac/linux keyring.
