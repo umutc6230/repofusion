@@ -32,6 +32,9 @@ Hafif (~6 MB tek binary), cross-platform (Windows/macOS/Linux), OpenRouter + Oll
 
 ## Siradaki Adim
 - [x] GitHub private repo olusturuldu + push (2026-12-09), About aciklamasi + 13 topic ayarli
+- [x] Sosyal onizleme karti `docs/social-preview.png` (1280x640, codex-gorsel maskot + Edge headless render) push edildi
+- [ ] Karti GitHub Settings -> Social preview alanina yukle (API yok; tarayicida GitHub oturumu gerekli).
+      Dogrula: `gh api graphql -f query='{repository(owner:"umutc6230",name:"repofusion"){usesCustomOpenGraphImage}}'` -> true
 - [ ] (Ops.) X paylasimi sorusu (push sonrasi)
 Dogrulanmayan: macOS/Linux build, gercek Tauri penceresinde ilerleme event'i ve "Klasorde Goster" (explorer).
 Bilincli atlanan: OpenRouter data_collection=deny (girdi public repo; ucretsiz modelleri kirar), mac/linux keyring.
