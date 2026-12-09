@@ -1,53 +1,44 @@
 # RepoFusion - DURUM
 
-guncel: 2026-12-08
+guncel: 2026-12-09
 son arac: Claude Code (Opus 5.5)
-dal: master (HENUZ HIC COMMIT YOK, remote yok)
-asama: MVP iskeleti + portable teslim; detayli inceleme yapildi, P1 duzeltmeleri bekliyor
+dal: main (remote yok; GitHub private repo + push kullanici onayi bekliyor)
+asama: v0.2.0 - inceleme duzeltmeleri + yeni ozellikler + TR/EN + acik/koyu tema; portable teslim edildi
 paketleme: portable (C:\Users\umuti\Desktop\Portable Programlar\RepoFusion\)
 
 ## Ne
 GitHub repolarindan yeni urun tasarlama masaustu uygulamasi (Tauri v2 + Saf Rust + React/TypeScript + SQLite).
-Hafif (5.74 MB tek binary), cross-platform (Windows/macOS/Linux), OpenRouter + Ollama destekli.
+Hafif (~6 MB tek binary), cross-platform (Windows/macOS/Linux), OpenRouter + Ollama destekli.
 
 ## Calistir / Test
-- Frontend dev: `npm run dev`
+- Frontend dev: `npm run dev` (Vite 1420)
 - Tauri dev: `npm run tauri dev`
-- Rust test: `cargo test --manifest-path src-tauri/Cargo.toml` (9/9 gecti)
-- Build: `npm run tauri build`
+- Build: `npm run build` (check-i18n + tsc + vite), `npm run tauri build -- --no-bundle`
+- Rust test: `cargo test --manifest-path src-tauri/Cargo.toml` (22 gecti, 1 ignored canli)
+- Canli: `REPOFUSION_DATA_DIR=... LIVE_LANG=en LIVE_OUT=x.json cargo test --lib live -- --ignored --nocapture`
 
-## Asama Checklist
-- [x] Ortam kontrolu (rustc 1.90, node 26, gh 2.88)
-- [x] Proje iskeleti, DURUM/AGENTS/CLAUDE, package.json, Cargo.toml
-- [x] Rust backend: SQLite, GitHub API, lisans motoru, AI istemci (OpenRouter+Ollama), DPAPI/secrets
-- [x] React UI: 3 repo girisi, kanitli ozet, ozellik matrisi, lisans uyarilari, 3 fikir, PRD, kutuphane, AI ayarlari
-- [x] Rust birim testleri (9/9 gecti) + frontend build (0 hata)
-- [x] Portable paketleme ve C:\Users\umuti\Desktop\Portable Programlar\RepoFusion\ teslimi (5.74 MB, acilis ve DB dogrulandi)
+## Son Oturum (2026-12-08/09)
+- Inceleme bulgularinin tamami duzeltildi + 5 yeni ozellik (kanit dogrulama, akilli dosya secimi,
+  gecmisten yukleme, PRD render/kaydet, ilerleme+iptal).
+- Dil TR/EN: frontend `src/prefs.ts` t() (anahtar = Turkce metin) + `src/locales/en.json` (161 anahtar),
+  `scripts/check-i18n.mjs` build'de (eksik/kullanilmayan anahtar, sarilmamis Turkce metin). Backend `i18n.rs`
+  `tl!` makrosu + `set_ui_lang` komutu; AI cikti dili, PRD basliklari, zorluk/potansiyel/coverage ornekleri dile uyar.
+- Tema: `[data-theme=light]` Tailwind renk degiskenlerini ters cevirir (index.css, deger tailwind paletinden);
+  notr yuzeyde `text-slate-50`, `text-white` yalniz dolu renkli dugmede. Oto = sistem (matchMedia dinlenir).
+- Header: dil (Oto/TR/EN) ve tema (Sistem/Acik/Koyu) dongusel dugmeler, localStorage `rf.lang`/`rf.theme`.
+- Canli EN deneme: 28/28 kanit dogrulandi, Ingilizce fikir+PRD; PRD 4096'da yarim kaliyordu -> MIN_PRD_TOKENS 8192.
+- README (EN, rozet, mermaid, 4 kombinasyon ekran goruntusu), LICENSE MIT, CONTRIBUTING, SECURITY, CHANGELOG.
+- Portable exe kopyalandi, .bat ile acildi (PID 18788 acik birakildi), PrintWindow goruntusu 00-windows-app.png.
 
-## Son Oturum
-2026-12-08 detayli inceleme (kod degismedi). Testler 9/9, build temiz, clippy 4 uyari.
-Bulgular: varsayilan model (gemini-2.0-flash-exp:free) canli listede yok; portable DB'de hic fuzyon yok
-(uctan uca hic calismamis); key_files ilk 120 alfabetik dosya (.github vb.) -> kanit kalitesi dusuk;
-evidence_path dogrulanmiyor; gecmis fuzyon tekrar acilamiyor; macOS/Linux'ta anahtar base64 (sifresiz);
-kablolar dugumlerle hizasiz, 960px'te sag sutun tasiyor; "Lisans: Uyumlu" rozeti medium uyarida da yesil;
-sicaklik 0 girilince 0.4 oluyor; Hakkinda linkleri Tauri'de acilmiyor olabilir (opener plugin yok).
-
-## Siradaki Adim (2026-12-08 "tumunu duzelt + yeni ozellikler" plani)
-- [x] Ilk commit (main, a74d305). Remote/private repo henuz yok.
-- [x] B1 ai.rs: varsayilan model `openrouter/free`, max_tokens 8192, bos yanit hatasi, idea id tekillestirme,
-      matris hizalama, evidence `verified` alani, prompt-injection notu, parse fonksiyonu ayri + test
-- [x] B2 github.rs: akilli key_files secimi (gurultu filtre + oncelik), README temizleme, shorthand dogrulama, 403/429 ayrimi
-- [x] B3 lib.rs: ilerleme event'i (`fusion-progress`) + iptal (`cancel_fusion`), `open_external`, `export_prd`, init_db hatasi
-- [x] B4 license.rs blessing/public domain; secrets.rs bozuk dosyayi .bak'a al + `encrypted` bayragi (mac/linux base64 uyarisi)
-- [x] B5 CSP, thiserror kaldir, clippy temiz, db user_version, REPOFUSION_DATA_DIR override + db testi (aab724a, 21 test, clippy 0)
-- [x] F1 Turkce karakterler, kablolar DOM'dan, 960px responsive, lisans rozeti 3 durum, maliyet rozeti
-- [x] F2 gecmisten tuvale yukle, PRD markdown render + dosyaya aktar, ilerleme/iptal UI, silme onayi, toast
-- [x] F3 AI ayarlari: sicaklik 0 bug, saglayici degisince model, "listede yok"/"structured yok" uyarisi, Test kaydetmesin
-- [ ] V gorsel kontrol (1280 + 960), canli deneme (ucretsiz model), portable build + teslim + acilis
-- [ ] D README (rozet + ekran goruntusu), DURUM, commit
-Bilincli atlanan: OpenRouter data_collection=deny (girdi public repo; ucretsiz modelleri kirar), mac/linux keyring (dis paket + test edilemez).
+## Siradaki Adim
+- [ ] Kullanici onayiyla: GitHub private repo olustur + push + `gh repo edit` About/topics
+- [ ] (Ops.) X paylasimi sorusu (push sonrasi)
+Dogrulanmayan: macOS/Linux build, gercek Tauri penceresinde ilerleme event'i ve "Klasorde Goster" (explorer).
+Bilincli atlanan: OpenRouter data_collection=deny (girdi public repo; ucretsiz modelleri kirar), mac/linux keyring.
+Ekran goruntusu uretimi: scratchpad `mkshots.py` + `.playwright-mcp/shots-*.js` (gitignore), mock IPC gercek sonuctan.
 
 ## Dokunulmayacak Kararlar
 - Saf Rust backend (Python sidecar yok - hafif ve cross-platform).
 - Paketleme: portable (`data/` uygulama yaninda, goreli yollar).
 - AI ayarlari standardi: OpenRouter varsayilan + Ollama/ozel OpenAI-uyumlu, anahtar istemciye gitmez.
+- i18n: Turkce metin anahtar; yeni UI metni `t()` + en.json, backend metni `tl!`.

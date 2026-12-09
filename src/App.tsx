@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Atom, BookOpen, FileText, FolderGit2, History, Info, Layers, Settings, ShieldCheck, Table2, X } from "lucide-react";
+import { Atom, BookOpen, FileText, FolderGit2, History, Info, Languages, Layers, Monitor, Moon, Settings, ShieldCheck, Sun, Table2, X } from "lucide-react";
 import { AiSettingsModal } from "./components/AiSettingsModal";
 import { Canvas } from "./components/Canvas";
 import {
@@ -10,29 +10,43 @@ import {
   LibraryPanel,
   LicensesPanel,
   MatrixPanel,
-  PANEL_TITLES,
+  panelTitle,
   PrdPanel,
   SummaryPanel,
   type PanelView,
 } from "./components/Panels";
 import type { FusionProgress, FusionResult, ProductIdea, SavedFusion, SavedRepo } from "./types";
+import {
+  applyLang,
+  applyTheme,
+  getLang,
+  loadLangPref,
+  loadThemePref,
+  saveLangPref,
+  saveThemePref,
+  systemLang,
+  t,
+  watchSystemTheme,
+  type LangPref,
+  type ThemePref,
+} from "./prefs";
 
 const APP_VERSION = "0.2.0";
 type View = "canvas" | PanelView;
 
-const PRESETS = [
+const presets = () => [
   {
-    label: "Yerel AI Masaüstü",
-    collection: "AI Masaüstü",
+    label: t("Yerel AI Masaüstü"),
+    collection: t("AI Masaüstü"),
     urls: ["https://github.com/tauri-apps/tauri", "https://github.com/ollama/ollama", "https://github.com/sqlite/sqlite"],
   },
   {
-    label: "Dev Otomasyon",
+    label: t("Dev Otomasyon"),
     collection: "DevTools",
     urls: ["https://github.com/n8n-io/n8n", "https://github.com/BurntSushi/ripgrep", "https://github.com/ratatui/ratatui"],
   },
   {
-    label: "Bilgi Motoru",
+    label: t("Bilgi Motoru"),
     collection: "Knowledge",
     urls: [
       "https://github.com/logseq/logseq",
@@ -42,14 +56,14 @@ const PRESETS = [
   },
 ];
 
-const DOCK: { id: View; label: string; icon: typeof Layers }[] = [
-  { id: "canvas", label: "Tuval", icon: Layers },
-  { id: "summary", label: "Kanıtlı Özet", icon: FolderGit2 },
-  { id: "matrix", label: "Matris", icon: Table2 },
-  { id: "licenses", label: "Lisanslar", icon: ShieldCheck },
+const dock = (): { id: View; label: string; icon: typeof Layers }[] => [
+  { id: "canvas", label: t("Tuval"), icon: Layers },
+  { id: "summary", label: t("Kanıtlı Özet"), icon: FolderGit2 },
+  { id: "matrix", label: t("Matris"), icon: Table2 },
+  { id: "licenses", label: t("Lisanslar"), icon: ShieldCheck },
   { id: "prd", label: "PRD", icon: FileText },
-  { id: "library", label: "Kütüphane", icon: BookOpen },
-  { id: "history", label: "Geçmiş", icon: History },
+  { id: "library", label: t("Kütüphane"), icon: BookOpen },
+  { id: "history", label: t("Geçmiş"), icon: History },
 ];
 
 interface Toast {
@@ -58,14 +72,19 @@ interface Toast {
   action?: { label: string; run: () => void };
 }
 
+const LANG_NEXT: Record<LangPref, LangPref> = { auto: "tr", tr: "en", en: "auto" };
+const THEME_NEXT: Record<ThemePref, ThemePref> = { auto: "light", light: "dark", dark: "auto" };
+
 export default function App() {
+  const [langPref, setLangPref] = useState<LangPref>(loadLangPref);
+  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref);
   const [view, setView] = useState<View>("canvas");
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   const [urls, setUrls] = useState<string[]>(["", "", ""]);
-  const [collection, setCollection] = useState("Genel");
+  const [collection, setCollection] = useState(() => t("Genel"));
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<FusionProgress | null>(null);
   const [fusion, setFusion] = useState<FusionResult | null>(null);
@@ -94,7 +113,7 @@ export default function App() {
       setSavedRepos(repos);
       setSavedFusions(fusions);
     } catch (e) {
-      notify(`Kütüphane okunamadı: ${e}`, "err");
+      notify(t("Kütüphane okunamadı: {e}", { e: String(e) }), "err");
     }
   };
 
@@ -105,6 +124,32 @@ export default function App() {
       notify(String(e), "err");
     }
   };
+
+  // Backend hata/lisans metinleri ve AI cikti dili arayuz diline uyar.
+  useEffect(() => {
+    invoke("set_ui_lang", { lang: getLang() }).catch(() => {});
+  }, [langPref]);
+
+  useEffect(() => {
+    applyTheme(themePref);
+    return themePref === "auto" ? watchSystemTheme(() => applyTheme("auto")) : undefined;
+  }, [themePref]);
+
+  const cycleLang = () => {
+    const next = LANG_NEXT[langPref];
+    saveLangPref(next);
+    applyLang(next);
+    setLangPref(next);
+  };
+
+  const cycleTheme = () => {
+    const next = THEME_NEXT[themePref];
+    saveThemePref(next);
+    setThemePref(next);
+  };
+
+  const langLabel = langPref === "auto" ? t("Sistem ({v})", { v: systemLang().toUpperCase() }) : langPref.toUpperCase();
+  const themeLabel = themePref === "auto" ? t("Sistem") : themePref === "light" ? t("Açık") : t("Koyu");
 
   useEffect(() => {
     refreshLibrary();
@@ -128,7 +173,7 @@ export default function App() {
   const handleAnalyze = async () => {
     const valid = urls.map((u) => u.trim()).filter(Boolean);
     if (valid.length === 0) {
-      notify("En az bir GitHub repo düğümü doldurun.", "err");
+      notify(t("En az bir GitHub repo düğümü doldurun."), "err");
       return;
     }
     setLoading(true);
@@ -137,13 +182,20 @@ export default function App() {
     try {
       const res = await invoke<FusionResult>("analyze_and_fuse", {
         urls: valid,
-        collection: collection.trim() || "Genel",
+        collection: collection.trim() || t("Genel"),
       });
       setFusion(res);
       setView("canvas");
       const total = res.repo_analyses.reduce((n, r) => n + r.evidenced_features.length, 0);
       const ok = res.repo_analyses.reduce((n, r) => n + r.evidenced_features.filter((e) => e.verified).length, 0);
-      notify(`${res.repos.length} repo sentezlendi, ${res.ideas.length} ürün fikri hazır. Kanıt: ${ok}/${total} doğrulandı.`);
+      notify(
+        t("{repos} repo sentezlendi, {ideas} ürün fikri hazır. Kanıt: {ok}/{total} doğrulandı.", {
+          repos: res.repos.length,
+          ideas: res.ideas.length,
+          ok,
+          total,
+        })
+      );
       refreshLibrary();
     } catch (e) {
       notify(String(e), "err");
@@ -169,7 +221,7 @@ export default function App() {
         licenseWarnings: fusion.license_warnings,
       });
       setPrdMarkdown(md);
-      notify(`"${idea.name}" için Markdown PRD hazır.`);
+      notify(t("\"{name}\" için Markdown PRD hazır.", { name: idea.name }));
       refreshLibrary();
     } catch (e) {
       notify(String(e), "err");
@@ -184,7 +236,7 @@ export default function App() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (e) {
-      notify(`Panoya kopyalanamadı: ${e}`, "err");
+      notify(t("Panoya kopyalanamadı: {e}", { e: String(e) }), "err");
     }
   };
 
@@ -192,7 +244,7 @@ export default function App() {
     setExporting(true);
     try {
       const path = await invoke<string>("export_prd", { title: prdIdeaName || "PRD", markdown: prdMarkdown });
-      notify(`PRD kaydedildi: ${path}`, "ok", { label: "Klasörde Göster", run: () => openExternal(path) });
+      notify(t("PRD kaydedildi: {path}", { path }), "ok", { label: t("Klasörde Göster"), run: () => openExternal(path) });
     } catch (e) {
       notify(String(e), "err");
     } finally {
@@ -202,14 +254,14 @@ export default function App() {
 
   const addRepoToCanvas = (repoUrl: string) => {
     if (urls.includes(repoUrl)) {
-      notify("Bu repo zaten tuvalde.");
+      notify(t("Bu repo zaten tuvalde."));
       setView("canvas");
       return;
     }
     const idx = urls.findIndex((x) => !x.trim());
     setUrls(idx !== -1 ? urls.map((u, i) => (i === idx ? repoUrl : u)) : [...urls, repoUrl]);
     setView("canvas");
-    notify("Repo düğümü tuvale eklendi.");
+    notify(t("Repo düğümü tuvale eklendi."));
   };
 
   const loadFusion = (f: FusionResult) => {
@@ -217,29 +269,29 @@ export default function App() {
     setUrls(f.repos.map((r) => r.url));
     setPrdMarkdown("");
     setView("canvas");
-    notify("Geçmiş füzyon tuvale yüklendi.");
+    notify(t("Geçmiş füzyon tuvale yüklendi."));
   };
 
   const runDelete = async (cmd: string, args: Record<string, string>) => {
     try {
       await invoke(cmd, args);
-      notify("Silindi.");
+      notify(t("Silindi."));
     } catch (e) {
       notify(String(e), "err");
     }
     refreshLibrary();
   };
 
-  const panelTitle =
+  const overlayTitle =
     view === "canvas"
       ? ""
       : view === "prd" && prdIdeaName
-      ? `${PANEL_TITLES.prd}: ${prdIdeaName}`
+      ? `${panelTitle("prd")}: ${prdIdeaName}`
       : view === "library"
-      ? `${PANEL_TITLES.library} (${savedRepos.length})`
+      ? `${panelTitle("library")} (${savedRepos.length})`
       : view === "history"
-      ? `${PANEL_TITLES.history} (${savedFusions.length})`
-      : PANEL_TITLES[view];
+      ? `${panelTitle("history")} (${savedFusions.length})`
+      : panelTitle(view);
 
   return (
     <div className="spatial-canvas relative flex h-screen w-screen flex-col overflow-hidden text-slate-100">
@@ -248,13 +300,13 @@ export default function App() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-600 shadow-lg shadow-sky-500/20">
             <Atom className="h-4 w-4 text-white" />
           </div>
-          <span className="text-sm font-extrabold tracking-tight text-white">RepoFusion</span>
+          <span className="text-sm font-extrabold tracking-tight text-slate-50">RepoFusion</span>
           <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-sky-300 lg:inline">v{APP_VERSION}</span>
         </div>
 
         <div className="hidden items-center gap-1.5 md:flex">
-          <span className="mr-1 text-[11px] text-slate-500">Hazır Şablon:</span>
-          {PRESETS.map((p) => (
+          <span className="mr-1 text-[11px] text-slate-500">{t("Hazır Şablon:")}</span>
+          {presets().map((p) => (
             <button
               key={p.label}
               disabled={loading}
@@ -273,16 +325,33 @@ export default function App() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowSettings(true)}
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-500/50 hover:text-white"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-500/50 hover:text-slate-50"
           >
             <Settings className="h-3.5 w-3.5 text-sky-400" />
-            AI Ayarları
+            {t("AI Ayarları")}
+          </button>
+          <button
+            onClick={cycleLang}
+            className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2 py-1.5 font-mono text-[11px] font-bold text-slate-300 hover:border-slate-700 hover:text-slate-50"
+            title={t("Dil: {v}", { v: langLabel })}
+            aria-label={t("Dil: {v}", { v: langLabel })}
+          >
+            <Languages className="h-3.5 w-3.5 text-sky-400" />
+            {langPref === "auto" ? t("Oto") : langPref.toUpperCase()}
+          </button>
+          <button
+            onClick={cycleTheme}
+            className="rounded-lg border border-slate-800 bg-slate-900/80 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-50"
+            title={t("Tema: {v}", { v: themeLabel })}
+            aria-label={t("Tema: {v}", { v: themeLabel })}
+          >
+            {themePref === "auto" ? <Monitor className="h-4 w-4" /> : themePref === "light" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           <button
             onClick={() => setView(view === "about" ? "canvas" : "about")}
-            className="rounded-lg border border-slate-800 bg-slate-900/80 p-1.5 text-slate-400 hover:border-slate-700 hover:text-white"
-            title="Hakkında"
-            aria-label="Hakkında"
+            className="rounded-lg border border-slate-800 bg-slate-900/80 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-50"
+            title={t("Hakkında")}
+            aria-label={t("Hakkında")}
           >
             <Info className="h-4 w-4" />
           </button>
@@ -308,17 +377,17 @@ export default function App() {
 
       {view !== "canvas" && (
         <div
-          className="fixed inset-x-0 bottom-20 top-14 z-30 flex items-center justify-center bg-black/55 p-5 backdrop-blur-sm"
+          className="overlay-backdrop fixed inset-x-0 bottom-20 top-14 z-30 flex items-center justify-center bg-black/55 p-5 backdrop-blur-sm"
           onClick={(e) => e.target === e.currentTarget && setView("canvas")}
         >
-          <div role="dialog" aria-label={panelTitle} className="overlay-panel flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl">
+          <div role="dialog" aria-label={overlayTitle} className="overlay-panel flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5">
-              <span className="truncate text-sm font-bold text-white">{panelTitle}</span>
+              <span className="truncate text-sm font-bold text-slate-50">{overlayTitle}</span>
               <button
                 onClick={() => setView("canvas")}
                 className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
               >
-                <X className="h-3.5 w-3.5" /> Tuvale Dön
+                <X className="h-3.5 w-3.5" /> {t("Tuvale Dön")}
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5">
@@ -361,10 +430,10 @@ export default function App() {
       )}
 
       <nav
-        aria-label="Görünümler"
+        aria-label={t("Görünümler")}
         className="dock-bar fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-2xl px-2.5 py-2"
       >
-        {DOCK.map((item) => {
+        {dock().map((item) => {
           const Icon = item.icon;
           const active = view === item.id;
           return (
@@ -377,7 +446,7 @@ export default function App() {
                 if (item.id === "library" || item.id === "history") refreshLibrary();
               }}
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                active ? "bg-sky-400 text-slate-950 shadow-md shadow-sky-400/25" : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
+                active ? "bg-sky-400 text-slate-950 shadow-md shadow-sky-400/25" : "text-slate-300 hover:bg-slate-800/80 hover:text-slate-50"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -392,7 +461,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed right-5 top-16 z-50 flex max-w-md items-start gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur-md ${
+          className={`fixed bottom-24 right-5 z-50 flex max-w-md items-start gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur-md ${
             toast.kind === "ok"
               ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-200"
               : "border-rose-500/40 bg-rose-950/90 text-rose-200"
@@ -404,7 +473,7 @@ export default function App() {
               {toast.action.label}
             </button>
           )}
-          <button onClick={() => setToast(null)} aria-label="Bildirimi kapat" className="shrink-0 opacity-70 hover:opacity-100">
+          <button onClick={() => setToast(null)} aria-label={t("Bildirimi kapat")} className="shrink-0 opacity-70 hover:opacity-100">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>

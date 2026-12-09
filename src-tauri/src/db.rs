@@ -60,12 +60,19 @@ pub fn init_db() -> Result<(), String> {
         PRAGMA user_version = 1;
         ",
     )
-    .map_err(|e| format!("Veritabanı tablo oluşturma hatası: {}", e))?;
+    .map_err(|e| {
+        tl!(
+            "Veritabanı tablo oluşturma hatası: {}",
+            "Database table creation error: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
 fn open_conn() -> Result<Connection, String> {
-    Connection::open(db_path()).map_err(|e| format!("Veritabanı açılamadı: {}", e))
+    Connection::open(db_path())
+        .map_err(|e| tl!("Veritabanı açılamadı: {}", "Could not open database: {}", e))
 }
 
 pub fn upsert_repo(repo: &SavedRepo) -> Result<(), String> {
@@ -103,7 +110,7 @@ pub fn list_repos() -> Result<Vec<SavedRepo>, String> {
     let conn = open_conn()?;
     let mut stmt = conn
         .prepare("SELECT id, full_name, url, description, language, stars, license, collection, summary_json, updated_at FROM repos ORDER BY updated_at DESC")
-        .map_err(|e| format!("Sorgu hatası: {}", e))?;
+        .map_err(|e| tl!("Sorgu hatası: {}", "Query error: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok(SavedRepo {
@@ -119,7 +126,7 @@ pub fn list_repos() -> Result<Vec<SavedRepo>, String> {
                 updated_at: row.get(9)?,
             })
         })
-        .map_err(|e| format!("Repo listeleme hatası: {}", e))?;
+        .map_err(|e| tl!("Repo listeleme hatası: {}", "Repo listing error: {}", e))?;
 
     // Bozuk tek satir tum listeyi dusurmesin.
     Ok(rows.flatten().collect())
@@ -147,7 +154,7 @@ pub fn save_fusion(fusion: &SavedFusion) -> Result<(), String> {
             fusion.created_at
         ],
     )
-    .map_err(|e| format!("Füzyon kaydedilemedi: {}", e))?;
+    .map_err(|e| tl!("Füzyon kaydedilemedi: {}", "Could not save fusion: {}", e))?;
     Ok(())
 }
 
@@ -155,7 +162,7 @@ pub fn list_fusions() -> Result<Vec<SavedFusion>, String> {
     let conn = open_conn()?;
     let mut stmt = conn
         .prepare("SELECT id, title, repo_names_json, result_json, prd_markdown, created_at FROM fusions ORDER BY created_at DESC")
-        .map_err(|e| format!("Sorgu hatası: {}", e))?;
+        .map_err(|e| tl!("Sorgu hatası: {}", "Query error: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             let names_str: String = row.get(2)?;
@@ -169,7 +176,7 @@ pub fn list_fusions() -> Result<Vec<SavedFusion>, String> {
                 created_at: row.get(5)?,
             })
         })
-        .map_err(|e| format!("Füzyon listeleme hatası: {}", e))?;
+        .map_err(|e| tl!("Füzyon listeleme hatası: {}", "Fusion listing error: {}", e))?;
 
     // Bozuk tek satir tum listeyi dusurmesin.
     Ok(rows.flatten().collect())
@@ -178,7 +185,7 @@ pub fn list_fusions() -> Result<Vec<SavedFusion>, String> {
 pub fn delete_fusion(id: &str) -> Result<(), String> {
     let conn = open_conn()?;
     conn.execute("DELETE FROM fusions WHERE id = ?1", params![id])
-        .map_err(|e| format!("Füzyon silinemedi: {}", e))?;
+        .map_err(|e| tl!("Füzyon silinemedi: {}", "Could not delete fusion: {}", e))?;
     Ok(())
 }
 
@@ -186,10 +193,10 @@ pub fn get_setting(key: &str) -> Result<Option<String>, String> {
     let conn = open_conn()?;
     let mut stmt = conn
         .prepare("SELECT value FROM settings WHERE key = ?1")
-        .map_err(|e| format!("Ayar okuma hatası: {}", e))?;
+        .map_err(|e| tl!("Ayar okuma hatası: {}", "Settings read error: {}", e))?;
     let mut rows = stmt
         .query(params![key])
-        .map_err(|e| format!("Ayar sorgu hatası: {}", e))?;
+        .map_err(|e| tl!("Ayar sorgu hatası: {}", "Settings query error: {}", e))?;
     if let Some(row) = rows.next().map_err(|e| e.to_string())? {
         Ok(Some(row.get(0).map_err(|e| e.to_string())?))
     } else {

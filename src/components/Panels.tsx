@@ -14,18 +14,20 @@ import {
 } from "lucide-react";
 import { Markdown } from "./Markdown";
 import type { FusionResult, SavedFusion, SavedRepo } from "../types";
+import { locale, t } from "../prefs";
 
 export type PanelView = "summary" | "matrix" | "licenses" | "prd" | "library" | "history" | "about";
 
-export const PANEL_TITLES: Record<PanelView, string> = {
-  summary: "Kanıtlı Repo Özeti",
-  matrix: "Özellik Matrisi & Benzerlik Analizi",
-  licenses: "Deterministik Lisans Uyarıları",
-  prd: "Markdown PRD",
-  library: "Repo Kütüphanesi",
-  history: "Geçmiş Füzyonlar & PRD'ler",
-  about: "RepoFusion Hakkında",
-};
+export const panelTitle = (v: PanelView): string =>
+  ({
+    summary: t("Kanıtlı Repo Özeti"),
+    matrix: t("Özellik Matrisi & Benzerlik Analizi"),
+    licenses: t("Deterministik Lisans Uyarıları"),
+    prd: t("Markdown PRD"),
+    library: t("Repo Kütüphanesi"),
+    history: t("Geçmiş Füzyonlar & PRD'ler"),
+    about: t("RepoFusion Hakkında"),
+  })[v];
 
 const Empty = ({ children }: { children: ReactNode }) => (
   <div className="py-12 text-center text-xs text-slate-400">{children}</div>
@@ -37,10 +39,10 @@ function DeleteButton({ label, onConfirm }: { label: string; onConfirm: () => vo
   return armed ? (
     <span className="flex items-center gap-1">
       <button onClick={onConfirm} className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-500">
-        Sil
+        {t("Sil")}
       </button>
-      <button onClick={() => setArmed(false)} className="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:text-white">
-        Vazgeç
+      <button onClick={() => setArmed(false)} className="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:text-slate-50">
+        {t("Vazgeç")}
       </button>
     </span>
   ) : (
@@ -51,7 +53,7 @@ function DeleteButton({ label, onConfirm }: { label: string; onConfirm: () => vo
 }
 
 export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; onOpen: (url: string) => void }) {
-  if (!fusion) return <Empty>Önce tuvalde bir sentez çalıştırın.</Empty>;
+  if (!fusion) return <Empty>{t("Önce tuvalde bir sentez çalıştırın.")}</Empty>;
   return (
     <div className="space-y-4">
       {fusion.repo_analyses.map((ra, idx) => {
@@ -60,19 +62,19 @@ export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; 
         return (
           <div key={`${ra.full_name}-${idx}`} className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-bold text-white">
+              <span className="flex items-center gap-2 font-bold text-slate-50">
                 <FolderGit2 className="h-4 w-4 text-sky-400" />
                 {ra.full_name}
               </span>
               {snap && (
                 <span className="text-xs text-slate-400">
-                  {snap.language} · ★ {snap.stars.toLocaleString("tr-TR")} · {snap.license}
+                  {snap.language} · ★ {snap.stars.toLocaleString(locale())} · {snap.license}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-300">{ra.summary}</p>
             <div className="text-xs text-slate-400">
-              <strong className="text-sky-300">Mimari:</strong> {ra.architecture}
+              <strong className="text-sky-300">{t("Mimari:")}</strong> {ra.architecture}
             </div>
             {ra.strengths.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -84,8 +86,9 @@ export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; 
               </div>
             )}
             <div className="text-[11px] text-slate-500">
-              Kanıt: <span className={verified === ra.evidenced_features.length ? "text-emerald-300" : "text-amber-300"}>
-                {verified}/{ra.evidenced_features.length} dosya yolu GitHub ağacında doğrulandı
+              {t("Kanıt:")}{" "}
+              <span className={verified === ra.evidenced_features.length ? "text-emerald-300" : "text-amber-300"}>
+                {t("{ok}/{total} dosya yolu GitHub ağacında doğrulandı", { ok: verified, total: ra.evidenced_features.length })}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -97,14 +100,14 @@ export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; 
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-white">{ef.feature}</span>
+                    <span className="font-semibold text-slate-50">{ef.feature}</span>
                     {ef.verified ? (
                       <span className="flex shrink-0 items-center gap-1 text-[10px] text-emerald-300">
-                        <CheckCircle2 className="h-3 w-3" /> Doğrulandı
+                        <CheckCircle2 className="h-3 w-3" /> {t("Doğrulandı")}
                       </span>
                     ) : (
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] text-amber-300" title="Model bu yolu uydurmuş olabilir; repo ağacında bulunamadı.">
-                        <CircleHelp className="h-3 w-3" /> Doğrulanamadı
+                      <span className="flex shrink-0 items-center gap-1 text-[10px] text-amber-300" title={t("Model bu yolu uydurmuş olabilir; repo ağacında bulunamadı.")}>
+                        <CircleHelp className="h-3 w-3" /> {t("Doğrulanamadı")}
                       </span>
                     )}
                   </div>
@@ -112,7 +115,7 @@ export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; 
                     <button
                       onClick={() => onOpen(`${snap.url}/blob/${snap.default_branch}/${ef.evidence_path}`)}
                       className="mt-0.5 break-all text-left font-mono text-[11px] text-sky-400 hover:underline"
-                      title="Dosyayı GitHub'da aç"
+                      title={t("Dosyayı GitHub'da aç")}
                     >
                       {ef.evidence_path}
                     </button>
@@ -133,25 +136,25 @@ export function SummaryPanel({ fusion, onOpen }: { fusion: FusionResult | null; 
 }
 
 const coverageClass = (c: string) => {
-  const t = c.toLocaleLowerCase("tr-TR");
-  if (t.startsWith("var")) return "text-emerald-300";
-  if (t.startsWith("kısmi") || t.startsWith("kismi")) return "text-amber-300";
-  if (t.startsWith("yok") || t === "-") return "text-slate-500";
+  const v = c.toLocaleLowerCase("tr-TR");
+  if (/^(var|yes|present|full)/.test(v)) return "text-emerald-300";
+  if (/^(kısmi|kismi|partial)/.test(v)) return "text-amber-300";
+  if (/^(yok|no\b|none|absent)/.test(v) || v === "-") return "text-slate-500";
   return "text-slate-300";
 };
 
 export function MatrixPanel({ fusion }: { fusion: FusionResult | null }) {
-  if (!fusion) return <Empty>Önce tuvalde bir sentez çalıştırın.</Empty>;
+  if (!fusion) return <Empty>{t("Önce tuvalde bir sentez çalıştırın.")}</Empty>;
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-200">
-        <strong className="text-sky-300">Benzerlik Analizi:</strong> {fusion.similarity_notes}
+        <strong className="text-sky-300">{t("Benzerlik Analizi:")}</strong> {fusion.similarity_notes}
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-950 text-slate-400">
             <tr>
-              <th className="px-4 py-3">Yetenek</th>
+              <th className="px-4 py-3">{t("Yetenek")}</th>
               {fusion.repos.map((r) => (
                 <th key={r.full_name} className="px-4 py-3 text-slate-200">
                   {r.full_name}
@@ -162,7 +165,7 @@ export function MatrixPanel({ fusion }: { fusion: FusionResult | null }) {
           <tbody className="divide-y divide-slate-800">
             {fusion.feature_matrix.map((row, i) => (
               <tr key={i} className="hover:bg-slate-800/30">
-                <td className="px-4 py-2.5 font-semibold text-white">{row.capability}</td>
+                <td className="px-4 py-2.5 font-semibold text-slate-50">{row.capability}</td>
                 {fusion.repos.map((_, j) => {
                   const c = row.coverage[j] ?? "-";
                   return (
@@ -181,7 +184,7 @@ export function MatrixPanel({ fusion }: { fusion: FusionResult | null }) {
 }
 
 export function LicensesPanel({ fusion }: { fusion: FusionResult | null }) {
-  if (!fusion) return <Empty>Önce tuvalde bir sentez çalıştırın.</Empty>;
+  if (!fusion) return <Empty>{t("Önce tuvalde bir sentez çalıştırın.")}</Empty>;
   return (
     <div className="space-y-3">
       {fusion.license_warnings.map((w, idx) => (
@@ -204,7 +207,7 @@ export function LicensesPanel({ fusion }: { fusion: FusionResult | null }) {
         </div>
       ))}
       <p className="text-[11px] text-slate-500">
-        Bu uyarılar GitHub'ın bildirdiği SPDX kimliğine dayanır ve hukuki tavsiye değildir.
+        {t("Bu uyarılar GitHub'ın bildirdiği SPDX kimliğine dayanır ve hukuki tavsiye değildir.")}
       </p>
     </div>
   );
@@ -225,19 +228,19 @@ export function PrdPanel({ loading, markdown, onCopy, copied, onExport, exportin
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-14 text-sm text-slate-300">
         <Loader2 className="h-6 w-6 animate-spin text-sky-400" />
-        Markdown PRD ve görev listesi hazırlanıyor...
+        {t("Markdown PRD ve görev listesi hazırlanıyor...")}
       </div>
     );
-  if (!markdown) return <Empty>Tuvaldeki bir ürün fikrinden "PRD Üret" düğmesine tıklayın.</Empty>;
+  if (!markdown) return <Empty>{t("Tuvaldeki bir ürün fikrinden \"PRD Üret\" düğmesine tıklayın.")}</Empty>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex rounded-lg border border-slate-700 p-0.5 text-[11px]">
-          {(["Görünüm", "Ham Markdown"] as const).map((l, i) => (
+          {[t("Görünüm"), t("Ham Markdown")].map((l, i) => (
             <button
               key={l}
               onClick={() => setRaw(i === 1)}
-              className={`rounded-md px-2.5 py-1 ${raw === (i === 1) ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}`}
+              className={`rounded-md px-2.5 py-1 ${raw === (i === 1) ? "bg-slate-700 text-slate-50" : "text-slate-400 hover:text-slate-50"}`}
             >
               {l}
             </button>
@@ -246,14 +249,14 @@ export function PrdPanel({ loading, markdown, onCopy, copied, onExport, exportin
         <div className="flex gap-2">
           <button onClick={onCopy} className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700">
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Kopyalandı" : "Kopyala"}
+            {copied ? t("Kopyalandı") : t("Kopyala")}
           </button>
           <button
             onClick={onExport}
             disabled={exporting}
             className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
           >
-            <FileDown className="h-3.5 w-3.5" /> .md Olarak Kaydet
+            <FileDown className="h-3.5 w-3.5" /> {t(".md Olarak Kaydet")}
           </button>
         </div>
       </div>
@@ -277,24 +280,24 @@ export function LibraryPanel({
   onAdd: (url: string) => void;
   onDelete: (fullName: string) => void;
 }) {
-  if (repos.length === 0) return <Empty>Henüz kaydedilmiş repo yok. Analiz edilen her repo buraya eklenir.</Empty>;
+  if (repos.length === 0) return <Empty>{t("Henüz kaydedilmiş repo yok. Analiz edilen her repo buraya eklenir.")}</Empty>;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {repos.map((r) => (
         <div key={r.full_name} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-bold text-white">{r.full_name}</span>
+            <span className="truncate font-bold text-slate-50">{r.full_name}</span>
             <span className="shrink-0 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-sky-300">{r.collection}</span>
           </div>
-          <p className="mt-1 line-clamp-2 text-xs text-slate-400">{r.description || "Açıklama yok."}</p>
+          <p className="mt-1 line-clamp-2 text-xs text-slate-400">{r.description || t("Açıklama yok.")}</p>
           <div className="mt-1 text-[11px] text-slate-500">
-            {r.language} · ★ {r.stars.toLocaleString("tr-TR")} · {r.license}
+            {r.language} · ★ {r.stars.toLocaleString(locale())} · {r.license}
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2">
             <button onClick={() => onAdd(r.url)} className="text-xs font-semibold text-sky-400 hover:text-sky-300">
-              + Tuvale Ekle
+              {t("+ Tuvale Ekle")}
             </button>
-            <DeleteButton label={`${r.full_name} reposunu kütüphaneden sil`} onConfirm={() => onDelete(r.full_name)} />
+            <DeleteButton label={t("{name} reposunu kütüphaneden sil", { name: r.full_name })} onConfirm={() => onDelete(r.full_name)} />
           </div>
         </div>
       ))}
@@ -322,7 +325,7 @@ export function HistoryPanel({
   onOpenPrd: (f: SavedFusion) => void;
   onDelete: (id: string) => void;
 }) {
-  if (fusions.length === 0) return <Empty>Henüz kayıtlı füzyon yok.</Empty>;
+  if (fusions.length === 0) return <Empty>{t("Henüz kayıtlı füzyon yok.")}</Empty>;
   return (
     <div className="space-y-3">
       {fusions.map((f) => {
@@ -332,25 +335,25 @@ export function HistoryPanel({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${f.prd_markdown ? "bg-sky-500/15 text-sky-300" : "bg-violet-500/15 text-violet-300"}`}>
-                  {f.prd_markdown ? "PRD" : "FÜZYON"}
+                  {f.prd_markdown ? "PRD" : t("FÜZYON")}
                 </span>
-                <span className="truncate font-bold text-white">{f.title}</span>
+                <span className="truncate font-bold text-slate-50">{f.title}</span>
               </div>
               <div className="mt-0.5 truncate text-[11px] text-slate-400">
-                {f.repo_names.join(" + ")} · {new Date(f.created_at).toLocaleString("tr-TR")}
+                {f.repo_names.join(" + ")} · {new Date(f.created_at).toLocaleString(locale())}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {f.prd_markdown ? (
                 <button onClick={() => onOpenPrd(f)} className="rounded-lg bg-sky-600/20 px-3 py-1 text-xs text-sky-300 hover:bg-sky-600/30">
-                  PRD Aç
+                  {t("PRD Aç")}
                 </button>
               ) : parsed ? (
                 <button onClick={() => onLoadFusion(parsed)} className="rounded-lg bg-violet-600/20 px-3 py-1 text-xs text-violet-200 hover:bg-violet-600/30">
-                  Tuvale Yükle
+                  {t("Tuvale Yükle")}
                 </button>
               ) : null}
-              <DeleteButton label={`${f.title} kaydını sil`} onConfirm={() => onDelete(f.id)} />
+              <DeleteButton label={t("{name} kaydını sil", { name: f.title })} onConfirm={() => onDelete(f.id)} />
             </div>
           </div>
         );
@@ -368,20 +371,20 @@ export function AboutPanel({ onOpen, version }: { onOpen: (url: string) => void;
   return (
     <div className="space-y-4 text-xs text-slate-300">
       <p>
-        <strong>RepoFusion v{version}</strong> - Tauri v2 + Rust + SQLite ile geliştirilmiş, kurulum gerektirmeyen
-        (portable) GitHub ürün sentez tuvali. Repoları analiz eder, kanıtları GitHub ağacında doğrular, lisans
-        risklerini kural tabanlı kontrol eder ve seçilen fikirden PRD üretir.
+        <strong>RepoFusion v{version}</strong> -{" "}
+        {t(
+          "Tauri v2 + Rust + SQLite ile geliştirilmiş, kurulum gerektirmeyen (portable) GitHub ürün sentez tuvali. Repoları analiz eder, kanıtları GitHub ağacında doğrular, lisans risklerini kural tabanlı kontrol eder ve seçilen fikirden PRD üretir."
+        )}
       </p>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-        <div className="font-bold text-white">Ürün sahibi: Umut Çelik</div>
+        <div className="font-bold text-slate-50">{t("Ürün sahibi: Umut Çelik")}</div>
         <div className="flex flex-wrap gap-4">
           {link("https://x.com/umutc6230", "X: x.com/umutc6230")}
           {link("https://github.com/umutc6230", "GitHub: github.com/umutc6230")}
         </div>
       </div>
       <p className="text-[11px] text-slate-500">
-        Verileriniz uygulamanın yanındaki <code>data/</code> klasöründe, dışa aktarılan PRD'ler <code>exports/</code>{" "}
-        klasöründe tutulur.
+        {t("Verileriniz uygulamanın yanındaki data/ klasöründe, dışa aktarılan PRD'ler exports/ klasöründe tutulur.")}
       </p>
     </div>
   );

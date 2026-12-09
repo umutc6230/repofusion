@@ -34,8 +34,9 @@ fn checked_pair(owner: &str, repo: &str, input: &str) -> Result<(String, String)
     if valid_name(owner) && valid_name(repo) {
         Ok((owner.to_string(), repo.to_string()))
     } else {
-        Err(format!(
+        Err(tl!(
             "Geçersiz repo adı: '{}'. Örnek: owner/repo",
+            "Invalid repo name: '{}'. Example: owner/repo",
             input.trim()
         ))
     }
@@ -56,15 +57,17 @@ pub fn parse_github_url(input: &str) -> Result<(String, String), String> {
     }
 
     let parsed = Url::parse(trimmed).map_err(|_| {
-        format!(
+        tl!(
             "Geçersiz GitHub URL'si: '{}'. Örnek: https://github.com/owner/repo",
+            "Invalid GitHub URL: '{}'. Example: https://github.com/owner/repo",
             input
         )
     })?;
     let host = parsed.host_str().unwrap_or("");
     if host != "github.com" && host != "www.github.com" {
-        return Err(format!(
+        return Err(tl!(
             "Yalnızca github.com adresleri desteklenir: {}",
+            "Only github.com addresses are supported: {}",
             host
         ));
     }
@@ -73,12 +76,21 @@ pub fn parse_github_url(input: &str) -> Result<(String, String), String> {
         .map(|s| s.filter(|x| !x.is_empty()).collect())
         .unwrap_or_default();
     if segments.len() < 2 {
-        return Err(format!("Repo sahibi ve adı bulunamadı: {}", input));
+        return Err(tl!(
+            "Repo sahibi ve adı bulunamadı: {}",
+            "Repo owner and name not found: {}",
+            input
+        ));
     }
     checked_pair(segments[0], segments[1], input)
 }
 
-const RATE_LIMIT_MSG: &str = "GitHub API hız limitine ulaşıldı. AI Ayarları'ndan ücretsiz bir GitHub Token ekleyebilirsiniz.";
+fn rate_limit_msg() -> String {
+    tl!(
+        "GitHub API hız limitine ulaşıldı. AI Ayarları'ndan ücretsiz bir GitHub Token ekleyebilirsiniz.",
+        "GitHub API rate limit reached. You can add a free GitHub Token in AI Settings."
+    )
+}
 const MAX_KEY_FILES: usize = 150;
 
 const NOISE_DIRS: &[&str] = &[
@@ -285,7 +297,13 @@ fn build_client() -> Result<reqwest::Client, String> {
         .default_headers(headers)
         .timeout(std::time::Duration::from_secs(20))
         .build()
-        .map_err(|e| format!("HTTP istemcisi oluşturulamadı: {}", e))
+        .map_err(|e| {
+            tl!(
+                "HTTP istemcisi oluşturulamadı: {}",
+                "Could not create HTTP client: {}",
+                e
+            )
+        })
 }
 
 #[derive(Deserialize)]
@@ -425,11 +443,15 @@ pub async fn fetch_repo_snapshot(input_url: &str) -> Result<RepoSnapshot, String
     let client = build_client()?;
 
     let meta_url = format!("https://api.github.com/repos/{}/{}", owner, repo);
-    let resp = client
-        .get(&meta_url)
-        .send()
-        .await
-        .map_err(|e| format!("GitHub bağlantı hatası ({}/{}): {}", owner, repo, e))?;
+    let resp = client.get(&meta_url).send().await.map_err(|e| {
+        tl!(
+            "GitHub bağlantı hatası ({}/{}): {}",
+            "GitHub connection error ({}/{}): {}",
+            owner,
+            repo,
+            e
+        )
+    })?;
 
     let status = resp.status().as_u16();
     let rate_exhausted = resp
@@ -437,25 +459,43 @@ pub async fn fetch_repo_snapshot(input_url: &str) -> Result<RepoSnapshot, String
         .get("x-ratelimit-remaining")
         .is_some_and(|v| v.as_bytes() == b"0");
     match status {
-        404 => return Err(format!("Repo bulunamadı veya gizli: {}/{}", owner, repo)),
-        429 => return Err(RATE_LIMIT_MSG.to_string()),
-        403 if rate_exhausted => return Err(RATE_LIMIT_MSG.to_string()),
+        404 => {
+            return Err(tl!(
+                "Repo bulunamadı veya gizli: {}/{}",
+                "Repo not found or private: {}/{}",
+                owner,
+                repo
+            ))
+        }
+        429 => return Err(rate_limit_msg()),
+        403 if rate_exhausted => return Err(rate_limit_msg()),
         403 => {
-            return Err(format!(
+            return Err(tl!(
                 "GitHub erişimi reddetti (403): {}/{}. Token izinlerini kontrol edin.",
-                owner, repo
+                "GitHub denied access (403): {}/{}. Check your token permissions.",
+                owner,
+                repo
             ))
         }
         s if !(200..300).contains(&s) => {
-            return Err(format!("GitHub API hatası ({}): {}/{}", s, owner, repo))
+            return Err(tl!(
+                "GitHub API hatası ({}): {}/{}",
+                "GitHub API error ({}): {}/{}",
+                s,
+                owner,
+                repo
+            ))
         }
         _ => {}
     }
 
-    let meta: GhRepoResp = resp
-        .json()
-        .await
-        .map_err(|e| format!("GitHub yanıtı çözümlenemedi: {}", e))?;
+    let meta: GhRepoResp = resp.json().await.map_err(|e| {
+        tl!(
+            "GitHub yanıtı çözümlenemedi: {}",
+            "Could not parse GitHub response: {}",
+            e
+        )
+    })?;
 
     let default_branch = meta.default_branch.unwrap_or_else(|| "main".to_string());
     let license = meta

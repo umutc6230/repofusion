@@ -16,19 +16,20 @@ import {
   Zap,
 } from "lucide-react";
 import type { AiConfig, AiTestResult, KeyStatus, ModelInfo } from "../types";
+import { locale, t } from "../prefs";
 
 interface Props {
   onClose: () => void;
   onNotify: (msg: string, kind?: "ok" | "err") => void;
 }
 
-const PROVIDERS = [
-  { id: "openrouter", label: "OpenRouter (Varsayılan)", needsKey: true },
-  { id: "ollama", label: "Ollama (Yerel)", needsKey: false },
+const providers = () => [
+  { id: "openrouter", label: t("OpenRouter (Varsayılan)"), needsKey: true },
+  { id: "ollama", label: t("Ollama (Yerel)"), needsKey: false },
   { id: "openai", label: "OpenAI", needsKey: true },
   { id: "deepseek", label: "DeepSeek", needsKey: true },
   { id: "groq", label: "Groq", needsKey: true },
-  { id: "custom", label: "Özel (OpenAI Uyumlu)", needsKey: true },
+  { id: "custom", label: t("Özel (OpenAI Uyumlu)"), needsKey: true },
 ];
 
 export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
@@ -128,7 +129,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
         list.find((m) => m.supports_structured) ??
         list[0];
       setConfig((c) => ({ ...c, model_id: pick.id }));
-      onNotify(`Model "${pick.name}" olarak değiştirildi (önceki model bu sağlayıcıda yok).`, "ok");
+      onNotify(t("Model \"{name}\" olarak değiştirildi (önceki model bu sağlayıcıda yok).", { name: pick.name }), "ok");
     }
   };
 
@@ -141,7 +142,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
       });
       setKeyStatus(ks);
       setNewKey("");
-      onNotify(ks.encrypted ? "API anahtarı şifreli olarak kaydedildi." : "API anahtarı kaydedildi (bu platformda şifrelenmez).", "ok");
+      onNotify(ks.encrypted ? t("API anahtarı şifreli olarak kaydedildi.") : t("API anahtarı kaydedildi (bu platformda şifrelenmez)."), "ok");
     } catch (e) {
       onNotify(String(e), "err");
     }
@@ -152,7 +153,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
       const ks = await invoke<KeyStatus>("delete_api_key", { provider: config.provider });
       setKeyStatus(ks);
       setConfirmDeleteKey(false);
-      onNotify("Kayıtlı API anahtarı silindi.", "ok");
+      onNotify(t("Kayıtlı API anahtarı silindi."), "ok");
     } catch (e) {
       onNotify(String(e), "err");
     }
@@ -167,7 +168,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
       });
       setGhStatus(ks);
       setNewGhKey("");
-      onNotify("GitHub Token kaydedildi.", "ok");
+      onNotify(t("GitHub Token kaydedildi."), "ok");
     } catch (e) {
       onNotify(String(e), "err");
     }
@@ -179,7 +180,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
     setSaving(true);
     try {
       await invoke("save_ai_config", { config: clamped() });
-      onNotify("AI ayarları kaydedildi.", "ok");
+      onNotify(t("AI ayarları kaydedildi."), "ok");
       onClose();
     } catch (e) {
       onNotify(String(e), "err");
@@ -220,23 +221,23 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
       .slice(0, 80);
   }, [models, search, onlyFree]);
 
-  const currentProvider = PROVIDERS.find((p) => p.id === config.provider);
+  const currentProvider = providers().find((p) => p.id === config.provider);
   const selectedModel = models.find((m) => m.id === config.model_id);
-  const fmtPrice = (v: number) => (v < 0 ? "bilinmiyor" : v === 0 ? "ücretsiz" : `$${v.toFixed(2)}`);
+  const fmtPrice = (v: number) => (v < 0 ? t("bilinmiyor") : v === 0 ? t("ücretsiz") : `$${v.toFixed(2)}`);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div className="overlay-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <Settings className="h-5 w-5 text-sky-400" />
-            <h2 className="text-base font-semibold text-white">AI & GitHub Ayarları</h2>
+            <h2 className="text-base font-semibold text-slate-50">{t("AI & GitHub Ayarları")}</h2>
           </div>
           <button
             onClick={onClose}
-            aria-label="Kapat"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            aria-label={t("Kapat")}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -246,9 +247,9 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
         <div className="flex-1 space-y-5 overflow-y-auto p-5 text-sm">
           {/* Provider */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">AI Sağlayıcı</label>
+            <label className="mb-1.5 block text-xs font-medium text-slate-400">{t("AI Sağlayıcı")}</label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {PROVIDERS.map((p) => (
+              {providers().map((p) => (
                 <button
                   key={p.id}
                   onClick={() => handleProviderChange(p.id)}
@@ -268,7 +269,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
           {(config.provider === "ollama" || config.provider === "custom") && (
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
-                Base URL (https:// veya yerel http://127.0.0.1:11434/v1)
+                {t("Base URL (https:// veya yerel http://127.0.0.1:11434/v1)")}
               </label>
               <input
                 type="text"
@@ -286,14 +287,14 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               <div className="mb-2 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
                   <KeyRound className="h-3.5 w-3.5 text-amber-400" />
-                  API Anahtarı ({config.provider})
+                  {t("API Anahtarı ({p})", { p: config.provider })}
                 </span>
                 {keyStatus.has_key ? (
                   <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] text-emerald-300">
-                    {keyStatus.masked} ({keyStatus.source === "env" ? "ortam değişkeni" : keyStatus.encrypted ? "şifreli kayıtlı" : "kayıtlı, şifresiz"})
+                    {keyStatus.masked} ({keyStatus.source === "env" ? t("ortam değişkeni") : keyStatus.encrypted ? t("şifreli kayıtlı") : t("kayıtlı, şifresiz")})
                   </span>
                 ) : (
-                  <span className="text-[11px] text-slate-500">Kayıtlı anahtar yok</span>
+                  <span className="text-[11px] text-slate-500">{t("Kayıtlı anahtar yok")}</span>
                 )}
               </div>
               <div className="flex gap-2">
@@ -301,8 +302,8 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                   type="password"
                   value={newKey}
                   onChange={(e) => setNewKey(e.target.value)}
-                  aria-label="Yeni API anahtarı"
-                  placeholder={keyStatus.encrypted === false ? "Yeni API anahtarı girin" : "Yeni API anahtarı girin (şifreli saklanır)"}
+                  aria-label={t("Yeni API anahtarı")}
+                  placeholder={keyStatus.encrypted === false ? t("Yeni API anahtarı girin") : t("Yeni API anahtarı girin (şifreli saklanır)")}
                   className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
                 />
                 <button
@@ -310,15 +311,15 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                   disabled={!newKey.trim()}
                   className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
                 >
-                  Kaydet
+                  {t("Kaydet")}
                 </button>
                 {keyStatus.has_key && keyStatus.source === "stored" && (
                   !confirmDeleteKey ? (
                     <button
                       onClick={() => setConfirmDeleteKey(true)}
                       className="rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10"
-                      title="Anahtarı sil"
-                      aria-label="Anahtarı sil"
+                      title={t("Anahtarı sil")}
+                      aria-label={t("Anahtarı sil")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -327,15 +328,16 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                       onClick={handleDeleteKey}
                       className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500"
                     >
-                      Silmeyi Onayla
+                      {t("Silmeyi Onayla")}
                     </button>
                   )
                 )}
               </div>
               {keyStatus.encrypted === false && (
                 <p className="mt-2 text-[11px] text-amber-300">
-                  Bu platformda anahtar yalnızca dosya izinleriyle korunur, şifrelenmez. Daha güvenli kullanım için
-                  anahtarı ortam değişkeni olarak verin (ör. OPENROUTER_API_KEY).
+                  {t(
+                    "Bu platformda anahtar yalnızca dosya izinleriyle korunur, şifrelenmez. Daha güvenli kullanım için anahtarı ortam değişkeni olarak verin (ör. OPENROUTER_API_KEY)."
+                  )}
                 </p>
               )}
             </div>
@@ -345,7 +347,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-400">
-                Model Seçimi <span className="text-sky-400">({config.model_id})</span>
+                {t("Model Seçimi")} <span className="text-sky-400">({config.model_id})</span>
               </label>
               <button
                 onClick={() => loadModels(config, true)}
@@ -353,7 +355,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                 className="flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? "animate-spin" : ""}`} />
-                Yenile
+                {t("Yenile")}
               </button>
             </div>
 
@@ -371,8 +373,8 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  aria-label="Model ara"
-                  placeholder="Model ara (ör. gemini, claude, qwen, free)..."
+                  aria-label={t("Model ara")}
+                  placeholder={t("Model ara (ör. gemini, claude, qwen, free)...")}
                   className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 outline-none focus:border-sky-500"
                 />
               </div>
@@ -383,7 +385,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                   onChange={(e) => setOnlyFree(e.target.checked)}
                   className="accent-sky-500"
                 />
-                Yalnız Ücretsiz
+                {t("Yalnız Ücretsiz")}
               </label>
             </div>
 
@@ -406,14 +408,14 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                       <span className="text-slate-400">{Math.round(m.context_length / 1000)}K</span>
                       {m.is_free ? (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
-                          Ücretsiz
+                          {t("Ücretsiz")}
                         </span>
                       ) : m.prompt_price_per_m >= 0 ? (
                         <span className="text-slate-400">
                           ${m.prompt_price_per_m.toFixed(2)}/1M
                         </span>
                       ) : (
-                        <span className="text-slate-500">Dinamik</span>
+                        <span className="text-slate-500">{t("Dinamik")}</span>
                       )}
                     </div>
                   </button>
@@ -421,7 +423,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               })}
               {filteredModels.length === 0 && (
                 <div className="p-3 text-center text-xs text-slate-500">
-                  Eşleşen model bulunamadı. Aşağıdan elle ID girebilirsiniz.
+                  {t("Eşleşen model bulunamadı. Aşağıdan elle ID girebilirsiniz.")}
                 </div>
               )}
             </div>
@@ -431,18 +433,18 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               value={config.model_id}
               onChange={(e) => setConfig({ ...config, model_id: e.target.value })}
               aria-label="Model ID"
-              placeholder="Manuel model ID (ör. qwen2.5-coder:7b)"
+              placeholder={t("Manuel model ID (ör. qwen2.5-coder:7b)")}
               className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500"
             />
             {selectedModel ? (
               <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400">
-                <span className="font-semibold text-slate-200">{selectedModel.name}</span> · Bağlam{" "}
-                {Math.round(selectedModel.context_length / 1000)}K · Girdi {fmtPrice(selectedModel.prompt_price_per_m)}/1M ·
-                Çıktı {fmtPrice(selectedModel.completion_price_per_m)}/1M ·{" "}
-                {selectedModel.supports_structured ? "JSON çıktı destekli" : "JSON çıktı desteği yok"}
+                <span className="font-semibold text-slate-200">{selectedModel.name}</span> · {t("Bağlam")}{" "}
+                {Math.round(selectedModel.context_length / 1000)}K · {t("Girdi")} {fmtPrice(selectedModel.prompt_price_per_m)}/1M ·{" "}
+                {t("Çıktı")} {fmtPrice(selectedModel.completion_price_per_m)}/1M ·{" "}
+                {selectedModel.supports_structured ? t("JSON çıktı destekli") : t("JSON çıktı desteği yok")}
                 {!selectedModel.supports_structured && (
                   <div className="mt-1 flex items-center gap-1 text-amber-300">
-                    <AlertTriangle className="h-3 w-3" /> Sentez JSON çıktı ister; bu modelle başarısız olabilir.
+                    <AlertTriangle className="h-3 w-3" /> {t("Sentez JSON çıktı ister; bu modelle başarısız olabilir.")}
                   </div>
                 )}
               </div>
@@ -451,13 +453,13 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               !loadingModels && (
                 <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  Seçili model sağlayıcının listesinde yok; kaldırılmış veya emekliye ayrılmış olabilir. Listeden bir model seçin.
+                  {t("Seçili model sağlayıcının listesinde yok; kaldırılmış veya emekliye ayrılmış olabilir. Listeden bir model seçin.")}
                 </div>
               )
             )}
             {modelsFetchedAt && (
               <div className="text-[11px] text-slate-500">
-                Liste güncelleme: {new Date(modelsFetchedAt).toLocaleString("tr-TR")}
+                {t("Liste güncelleme: {d}", { d: new Date(modelsFetchedAt).toLocaleString(locale()) })}
               </div>
             )}
           </div>
@@ -466,7 +468,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-medium text-slate-300">
-                GitHub Personal Access Token (isteğe bağlı - yüksek hız limiti için)
+                {t("GitHub Personal Access Token (isteğe bağlı - yüksek hız limiti için)")}
               </span>
               {ghStatus.has_key && (
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">
@@ -480,15 +482,15 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                 value={newGhKey}
                 onChange={(e) => setNewGhKey(e.target.value)}
                 aria-label="GitHub token"
-                placeholder="ghp_... (isteğe bağlı)"
+                placeholder={t("ghp_... (isteğe bağlı)")}
                 className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
               />
               <button
                 onClick={handleSaveGhKey}
                 disabled={!newGhKey.trim()}
-                className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-600 disabled:opacity-40"
+                className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-50 hover:bg-slate-600 disabled:opacity-40"
               >
-                Kaydet
+                {t("Kaydet")}
               </button>
             </div>
           </div>
@@ -499,13 +501,13 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               onClick={() => setShowAdvanced(!showAdvanced)}
               className="text-xs font-medium text-slate-400 hover:text-slate-200"
             >
-              {showAdvanced ? "- Gelişmiş ayarları gizle" : "+ Gelişmiş ayarlar (sıcaklık, max token)"}
+              {showAdvanced ? t("- Gelişmiş ayarları gizle") : t("+ Gelişmiş ayarlar (sıcaklık, max token)")}
             </button>
             {showAdvanced && (
               <div className="mt-2 grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
                 <div>
                   <label className="mb-1 block text-xs text-slate-400">
-                    Sıcaklık ({config.temperature})
+                    {t("Sıcaklık")} ({config.temperature})
                   </label>
                   <input
                     type="number"
@@ -513,7 +515,7 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                     min="0"
                     max="2"
                     value={config.temperature}
-                    aria-label="Sıcaklık"
+                    aria-label={t("Sıcaklık")}
                     onChange={(e) => {
                       // 0 gecerli bir sicaklik; yalnizca bos/gecersiz girdi yok sayilir.
                       const v = parseFloat(e.target.value);
@@ -523,14 +525,14 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Max Çıktı Token</label>
+                  <label className="mb-1 block text-xs text-slate-400">{t("Max Çıktı Token")}</label>
                   <input
                     type="number"
                     step="256"
                     min="256"
                     max="65536"
                     value={config.max_tokens}
-                    aria-label="Max çıktı token"
+                    aria-label={t("Max çıktı token")}
                     onChange={(e) => {
                       const v = parseInt(e.target.value, 10);
                       if (Number.isFinite(v)) setConfig({ ...config, max_tokens: v });
@@ -561,9 +563,9 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
               </div>
               {testResult.ok && (
                 <div className="mt-1 text-[11px] opacity-85">
-                  Token: {testResult.prompt_tokens ?? "?"} giriş / {testResult.completion_tokens ?? "?"} çıktı
-                  {testResult.cost_usd != null ? ` | Maliyet: $${testResult.cost_usd.toFixed(6)}` : ""}
-                  {testResult.finish_reason ? ` | Bitiş: ${testResult.finish_reason}` : ""}
+                  {t("Token: {in} giriş / {out} çıktı", { in: testResult.prompt_tokens ?? "?", out: testResult.completion_tokens ?? "?" })}
+                  {testResult.cost_usd != null ? t(" | Maliyet: {c}", { c: `$${testResult.cost_usd.toFixed(6)}` }) : ""}
+                  {testResult.finish_reason ? t(" | Bitiş: {r}", { r: testResult.finish_reason }) : ""}
                 </div>
               )}
             </div>
@@ -578,21 +580,21 @@ export const AiSettingsModal: React.FC<Props> = ({ onClose, onNotify }) => {
             className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
             <Zap className="h-3.5 w-3.5 text-amber-400" />
-            {testing ? "Test ediliyor..." : "Bağlantıyı Test Et"}
+            {testing ? t("Test ediliyor...") : t("Bağlantıyı Test Et")}
           </button>
           <div className="flex gap-2">
             <button
               onClick={onClose}
-              className="rounded-lg px-3.5 py-2 text-xs text-slate-400 hover:text-white"
+              className="rounded-lg px-3.5 py-2 text-xs text-slate-400 hover:text-slate-50"
             >
-              Vazgeç
+              {t("Vazgeç")}
             </button>
             <button
               onClick={handleSaveConfig}
               disabled={saving}
               className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
             >
-              {saving ? "Kaydediliyor..." : "Ayarları Kaydet"}
+              {saving ? t("Kaydediliyor...") : t("Ayarları Kaydet")}
             </button>
           </div>
         </div>

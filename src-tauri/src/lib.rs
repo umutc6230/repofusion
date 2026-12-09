@@ -1,3 +1,5 @@
+#[macro_use]
+mod i18n;
 mod ai;
 mod db;
 mod github;
@@ -20,7 +22,9 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-const CANCELLED_MSG: &str = "Sentez iptal edildi.";
+fn cancelled_msg() -> String {
+    tl!("Sentez iptal edildi.", "Synthesis cancelled.")
+}
 static CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
 static STARTUP_ERROR: OnceLock<String> = OnceLock::new();
 
@@ -35,11 +39,11 @@ async fn cancellable<T>(fut: impl Future<Output = Result<T, String>>) -> Result<
     tokio::pin!(notified);
     notified.as_mut().enable(); // bayrak kontrolunden once kaydol: arada gelen iptal kaybolmaz
     if CANCEL_FLAG.load(Ordering::SeqCst) {
-        return Err(CANCELLED_MSG.to_string());
+        return Err(cancelled_msg());
     }
     tokio::select! {
         r = fut => r,
-        _ = notified => Err(CANCELLED_MSG.to_string()),
+        _ = notified => Err(cancelled_msg()),
     }
 }
 
@@ -81,6 +85,11 @@ fn load_ai_config() -> Result<AiConfig, String> {
 #[tauri::command]
 async fn get_ai_config() -> Result<AiConfig, String> {
     load_ai_config()
+}
+
+#[tauri::command]
+fn set_ui_lang(lang: String) {
+    i18n::set_en(lang.starts_with("en"));
 }
 
 #[tauri::command]
@@ -260,10 +269,18 @@ fn unique_path(dir: &Path, stem: &str) -> PathBuf {
 #[tauri::command]
 fn export_prd(title: String, markdown: String) -> Result<String, String> {
     if markdown.trim().is_empty() {
-        return Err("Dışa aktarılacak PRD yok.".to_string());
+        return Err(tl!(
+            "Dışa aktarılacak PRD yok.",
+            "There is no PRD to export."
+        ));
     }
     let path = unique_path(&paths::exports_dir(), &slugify(&title));
-    std::fs::write(&path, markdown).map_err(|e| format!("PRD dosyası yazılamadı: {e}"))?;
+    std::fs::write(&path, markdown).map_err(|e| {
+        tl!(
+            "PRD dosyası yazılamadı: {e}",
+            "Could not write PRD file: {e}"
+        )
+    })?;
     Ok(path.display().to_string())
 }
 
@@ -282,18 +299,27 @@ fn resolve_open_target(target: &str) -> Result<OpenTarget, String> {
             return if ALLOWED_HOSTS.contains(&host) {
                 Ok(OpenTarget::Url(u.to_string()))
             } else {
-                Err(format!("Bu adres açılmasına izin verilmiyor: {host}"))
+                Err(tl!(
+                    "Bu adres açılmasına izin verilmiyor: {host}",
+                    "Opening this address is not allowed: {host}"
+                ))
             };
         }
     }
-    let exports = paths::exports_dir()
-        .canonicalize()
-        .map_err(|e| format!("exports klasörü bulunamadı: {e}"))?;
+    let exports = paths::exports_dir().canonicalize().map_err(|e| {
+        tl!(
+            "exports klasörü bulunamadı: {e}",
+            "exports folder not found: {e}"
+        )
+    })?;
     let p = Path::new(target)
         .canonicalize()
-        .map_err(|_| "Dosya bulunamadı.".to_string())?;
+        .map_err(|_| tl!("Dosya bulunamadı.", "File not found."))?;
     if !p.starts_with(&exports) {
-        return Err("Yalnızca exports klasöründeki dosyalar açılabilir.".to_string());
+        return Err(tl!(
+            "Yalnızca exports klasöründeki dosyalar açılabilir.",
+            "Only files in the exports folder can be opened."
+        ));
     }
     // \\?\ onekini explorer anlamaz
     let plain = p.display().to_string();
@@ -329,7 +355,8 @@ fn open_external(target: String) -> Result<(), String> {
             .arg(p.parent().unwrap_or(p))
             .spawn(),
     };
-    res.map(|_| ()).map_err(|e| format!("Açılamadı: {e}"))
+    res.map(|_| ())
+        .map_err(|e| tl!("Açılamadı: {e}", "Could not open: {e}"))
 }
 
 #[tauri::command]
@@ -356,8 +383,8 @@ async fn delete_saved_fusion(id: String) -> Result<(), String> {
 pub fn run() {
     if let Err(e) = db::init_db() {
         eprintln!("{e}");
-        let _ = STARTUP_ERROR.set(format!(
-            "{e}. Uygulama klasörü yazılabilir olmalı (ör. Masaüstü veya Belgeler altında çalıştırın)."
+        let _ = STARTUP_ERROR.set(tl!(
+            "{e}. Uygulama klasörü yazılabilir olmalı (ör. Masaüstü veya Belgeler altında çalıştırın).", "{e}. The app folder must be writable (e.g. run it from Desktop or Documents)."
         ));
     }
 
@@ -365,6 +392,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_ai_config,
             startup_error,
+            set_ui_lang,
             save_ai_config,
             get_key_status,
             set_api_key,
@@ -422,11 +450,86 @@ mod tests {
             cancel_fusion();
         };
         let (r, _) = tokio::join!(slow, canceller);
-        assert_eq!(r, Err(CANCELLED_MSG.to_string()));
+        assert_eq!(r, Err(cancelled_msg()));
         assert_eq!(
             cancellable(async { Ok::<_, String>(3) }).await,
-            Err(CANCELLED_MSG.to_string())
+            Err(cancelled_msg())
         );
         CANCEL_FLAG.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Canli uctan uca deneme: gercek GitHub + kayitli AI ayari. Varsayilan test kosusunda calismaz.
+/// Calistirma: REPOFUSION_DATA_DIR=<veri kopyasi> LIVE_OUT=<json yolu>
+///   cargo test --lib live_fusion_e2e -- --ignored --nocapture
+#[cfg(test)]
+mod live {
+    #[tokio::test]
+    #[ignore]
+    async fn live_fusion_e2e() {
+        // LIVE_LANG=en: hata metinleri, AI cikti dili ve PRD basliklari Ingilizce.
+        crate::i18n::set_en(std::env::var("LIVE_LANG").is_ok_and(|l| l == "en"));
+        let urls = [
+            "https://github.com/tauri-apps/tauri",
+            "https://github.com/ollama/ollama",
+            "https://github.com/sqlite/sqlite",
+        ];
+        let mut snaps = Vec::new();
+        for u in urls {
+            let s = crate::github::fetch_repo_snapshot(u).await.expect("github");
+            println!(
+                "{} | {} | {} dosya | ilk 5: {:?}",
+                s.full_name,
+                s.license,
+                s.key_files.len(),
+                &s.key_files[..5.min(s.key_files.len())]
+            );
+            snaps.push(s);
+        }
+        let cfg = crate::load_ai_config().unwrap();
+        println!("model: {} max_tokens: {}", cfg.model_id, cfg.max_tokens);
+        let t = std::time::Instant::now();
+        let res = crate::ai::run_fusion(&cfg, snaps).await.expect("fusion");
+        println!("sure: {:?} maliyet: {:?}", t.elapsed(), res.cost_usd);
+        for ra in &res.repo_analyses {
+            let ok = ra.evidenced_features.iter().filter(|e| e.verified).count();
+            println!(
+                "{}: kanit {}/{}",
+                ra.full_name,
+                ok,
+                ra.evidenced_features.len()
+            );
+            for e in &ra.evidenced_features {
+                println!(
+                    "   [{}] {} -> {}",
+                    if e.verified { "OK" } else { "??" },
+                    e.feature,
+                    e.evidence_path
+                );
+            }
+        }
+        for i in &res.ideas {
+            println!("FIKIR {}: {} - {}", i.id, i.name, i.tagline);
+        }
+        println!(
+            "lisans: {:?}",
+            res.license_warnings
+                .iter()
+                .map(|w| &w.title)
+                .collect::<Vec<_>>()
+        );
+        let (md, _) = crate::ai::generate_prd_markdown(
+            &cfg,
+            &res.ideas[0],
+            &res.repos,
+            &res.license_warnings,
+        )
+        .await
+        .expect("prd");
+        println!("PRD {} karakter", md.chars().count());
+        if let Some(out) = std::env::var_os("LIVE_OUT") {
+            let v = serde_json::json!({ "fusion": res, "prd": md });
+            std::fs::write(out, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        }
     }
 }

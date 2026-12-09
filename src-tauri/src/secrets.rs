@@ -64,7 +64,10 @@ fn encrypt_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
         )
     };
     if ok == 0 {
-        return Err("DPAPI şifreleme başarısız oldu".to_string());
+        return Err(tl!(
+            "DPAPI şifreleme başarısız oldu",
+            "DPAPI encryption failed"
+        ));
     }
     let result = unsafe {
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
@@ -103,7 +106,7 @@ fn decrypt_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     };
     if ok == 0 {
         return Err(
-            "Anahtar bu bilgisayara bağlı olduğu için çözülemedi; lütfen tekrar girin.".to_string(),
+            tl!("Anahtar bu bilgisayara bağlı olduğu için çözülemedi; lütfen tekrar girin.", "The key is bound to another computer and could not be decrypted; please enter it again."),
         );
     }
     let result = unsafe {
@@ -128,10 +131,16 @@ fn encrypt_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(not(windows))]
 fn decrypt_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     use base64::Engine;
-    let s = std::str::from_utf8(cipher).map_err(|_| "Anahtar dosyası okunamadı".to_string())?;
+    let s = std::str::from_utf8(cipher)
+        .map_err(|_| tl!("Anahtar dosyası okunamadı", "Could not read the key file"))?;
     base64::engine::general_purpose::STANDARD
         .decode(s.trim())
-        .map_err(|_| "Anahtar dosyası çözülemedi".to_string())
+        .map_err(|_| {
+            tl!(
+                "Anahtar dosyası çözülemedi",
+                "Could not decode the key file"
+            )
+        })
 }
 
 /// Okunamayan anahtar dosyasini (baska PC'ye tasinmis DPAPI verisi gibi) yeni kayit ustune
@@ -152,7 +161,13 @@ fn load_store() -> Result<SecretStore, String> {
     if !path.exists() {
         return Ok(SecretStore::default());
     }
-    let raw = fs::read(&path).map_err(|e| format!("Anahtar dosyası okunamadı: {}", e))?;
+    let raw = fs::read(&path).map_err(|e| {
+        tl!(
+            "Anahtar dosyası okunamadı: {}",
+            "Could not read the key file: {}",
+            e
+        )
+    })?;
     if raw.is_empty() {
         return Ok(SecretStore::default());
     }
@@ -162,7 +177,8 @@ fn load_store() -> Result<SecretStore, String> {
 
 fn save_store(store: &SecretStore) -> Result<(), String> {
     let path = secrets_path();
-    let plain = serde_json::to_vec(store).map_err(|e| format!("Serileştirme hatası: {}", e))?;
+    let plain = serde_json::to_vec(store)
+        .map_err(|e| tl!("Serileştirme hatası: {}", "Serialization error: {}", e))?;
     let cipher = encrypt_bytes(&plain)?;
     let tmp = path.with_extension("bin.tmp");
     fs::write(&tmp, &cipher).map_err(|e| format!("Anahtar yazilamadi: {}", e))?;
@@ -178,7 +194,7 @@ fn save_store(store: &SecretStore) -> Result<(), String> {
 pub fn set_secret(key_name: &str, value: &str) -> Result<(), String> {
     let cleaned = value.trim().to_string();
     if cleaned.is_empty() {
-        return Err("Anahtar boş olamaz".to_string());
+        return Err(tl!("Anahtar boş olamaz", "Key cannot be empty"));
     }
     let mut store = load_store_for_write();
     store.keys.insert(key_name.to_string(), cleaned);

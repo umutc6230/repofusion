@@ -78,8 +78,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !agpl.is_empty() {
         warnings.push(LicenseWarning {
             severity: "high".to_string(),
-            title: "AGPL (Ağ Copyleft) Uyarısı".to_string(),
-            detail: "AGPL lisanslı kodu SaaS veya ağ üzerinden sunarsanız tüm birleşik ürünün kaynak kodunu açmanız gerekir. Kapalı kaynak ticari ürün için doğrudan kod birleştirme önerilmez; yalnızca ilham/temiz oda (clean-room) tasarım yapın.".to_string(),
+            title: tl!("AGPL (Ağ Copyleft) Uyarısı", "AGPL (Network Copyleft) Warning"),
+            detail: tl!("AGPL lisanslı kodu SaaS veya ağ üzerinden sunarsanız tüm birleşik ürünün kaynak kodunu açmanız gerekir. Kapalı kaynak ticari ürün için doğrudan kod birleştirme önerilmez; yalnızca ilham/temiz oda (clean-room) tasarım yapın.", "If you serve AGPL code as SaaS or over a network, you must publish the source of the whole combined product. Merging code directly is not advised for a closed-source commercial product; use it only for inspiration or a clean-room design."),
             repos: agpl,
         });
     }
@@ -89,8 +89,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
         combined.extend(apache2.clone());
         warnings.push(LicenseWarning {
             severity: "high".to_string(),
-            title: "GPL-2.0 ve Apache-2.0 Uyumsuzluğu".to_string(),
-            detail: "GPL-2.0-only ile Apache-2.0 doğrudan aynı ikili içinde birleştirilemez. Ya ayrı servis/süreç olarak ayırın ya da alternatif kütüphane seçin.".to_string(),
+            title: tl!("GPL-2.0 ve Apache-2.0 Uyumsuzluğu", "GPL-2.0 and Apache-2.0 Incompatibility"),
+            detail: tl!("GPL-2.0-only ile Apache-2.0 doğrudan aynı ikili içinde birleştirilemez. Ya ayrı servis/süreç olarak ayırın ya da alternatif kütüphane seçin.", "GPL-2.0-only and Apache-2.0 cannot be combined in the same binary. Split them into separate services/processes or pick an alternative library."),
             repos: combined,
         });
     }
@@ -98,8 +98,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !gpl.is_empty() {
         warnings.push(LicenseWarning {
             severity: "medium".to_string(),
-            title: "Güçlü Copyleft (GPL) Uyarısı".to_string(),
-            detail: "GPL lisanslı bileşenleri doğrudan koda dahil ederseniz yeni ürün de GPL ile dağıtılmak zorundadır. Ticari/kapalı kaynak düşünüyorsanız bu özelliği sıfırdan yazın.".to_string(),
+            title: tl!("Güçlü Copyleft (GPL) Uyarısı", "Strong Copyleft (GPL) Warning"),
+            detail: tl!("GPL lisanslı bileşenleri doğrudan koda dahil ederseniz yeni ürün de GPL ile dağıtılmak zorundadır. Ticari/kapalı kaynak düşünüyorsanız bu özelliği sıfırdan yazın.", "If you include GPL components directly, the new product must also be distributed under the GPL. For a commercial/closed-source product, write this feature from scratch."),
             repos: gpl,
         });
     }
@@ -107,8 +107,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !weak.is_empty() {
         warnings.push(LicenseWarning {
             severity: "info".to_string(),
-            title: "Zayıf Copyleft (LGPL/MPL) Notu".to_string(),
-            detail: "Bu kütüphanelerde yapılan değişiklikler açık kalmalıdır; ancak dinamik bağlama veya ayrı dosya sınırında ana ürün farklı lisans kullanabilir.".to_string(),
+            title: tl!("Zayıf Copyleft (LGPL/MPL) Notu", "Weak Copyleft (LGPL/MPL) Note"),
+            detail: tl!("Bu kütüphanelerde yapılan değişiklikler açık kalmalıdır; ancak dinamik bağlama veya ayrı dosya sınırında ana ürün farklı lisans kullanabilir.", "Changes to these libraries must stay open, but with dynamic linking or a separate file boundary the main product can use a different license."),
             repos: weak,
         });
     }
@@ -116,8 +116,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if !missing.is_empty() {
         warnings.push(LicenseWarning {
             severity: "medium".to_string(),
-            title: "Lisans Bulunamadı / Belirsiz".to_string(),
-            detail: "Lisansı olmayan veya tanınmayan repolar varsayılan olarak tüm hakları saklı (All Rights Reserved) kabul edilir. Lisans dosyasını elle kontrol edin; doğrulanana kadar kodu kopyalamayın, yalnızca mimari fikir için inceleyin.".to_string(),
+            title: tl!("Lisans Bulunamadı / Belirsiz", "License Missing / Unclear"),
+            detail: tl!("Lisansı olmayan veya tanınmayan repolar varsayılan olarak tüm hakları saklı (All Rights Reserved) kabul edilir. Lisans dosyasını elle kontrol edin; doğrulanana kadar kodu kopyalamayın, yalnızca mimari fikir için inceleyin.", "Repos with no or an unrecognized license are All Rights Reserved by default. Check the license file manually; until confirmed, do not copy code, only study it for architecture ideas."),
             repos: missing,
         });
     }
@@ -125,8 +125,8 @@ pub fn analyze_licenses(repo_licenses: &[(String, String)]) -> Vec<LicenseWarnin
     if warnings.is_empty() && !repo_licenses.is_empty() {
         warnings.push(LicenseWarning {
             severity: "info".to_string(),
-            title: "Lisanslar Uyumlu (Permissive)".to_string(),
-            detail: "Seçilen repolar MIT/Apache/BSD gibi izin verici lisanslara sahip. Telif bildirimlerini (NOTICE/LICENSE) koruyarak ticari veya açık kaynak ürün geliştirebilirsiniz.".to_string(),
+            title: tl!("Lisanslar Uyumlu (Permissive)", "Licenses Compatible (Permissive)"),
+            detail: tl!("Seçilen repolar MIT/Apache/BSD gibi izin verici lisanslara sahip. Telif bildirimlerini (NOTICE/LICENSE) koruyarak ticari veya açık kaynak ürün geliştirebilirsiniz.", "The selected repos use permissive licenses such as MIT/Apache/BSD. Keep the copyright notices (NOTICE/LICENSE) and you can build a commercial or open-source product."),
             repos: repo_licenses.iter().map(|(r, l)| format!("{} ({})", r, l)).collect(),
         });
     }

@@ -14,7 +14,7 @@ function inline(text: string, keyBase: string): React.ReactNode[] {
     const tok = m[0];
     out.push(
       tok.startsWith("**") ? (
-        <strong key={`${keyBase}-${i++}`} className="font-semibold text-white">
+        <strong key={`${keyBase}-${i++}`} className="font-semibold text-slate-50">
           {tok.slice(2, -2)}
         </strong>
       ) : (
@@ -69,8 +69,8 @@ export function Markdown({ source }: { source: string }) {
     if (h) {
       const level = h[1].length;
       const cls = [
-        "text-lg font-extrabold text-white mt-2",
-        "text-base font-bold text-white mt-4 border-b border-slate-800 pb-1",
+        "text-lg font-extrabold text-slate-50 mt-2",
+        "text-base font-bold text-slate-50 mt-4 border-b border-slate-800 pb-1",
         "text-sm font-bold text-sky-300 mt-3",
         "text-xs font-bold uppercase tracking-wide text-slate-300 mt-2",
       ][level - 1];
